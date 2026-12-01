@@ -3,12 +3,14 @@
  * Combo + OPD/prescription use Doctors.id — not Users.id.
  * Add more Doctors.id values when new tele doctors are onboarded.
  */
-export const TELE_DOCTOR_IDS = [49,134];
+export const TELE_DOCTOR_IDS = [102,104,81,85];
 
 /** Fallback labels until /combo/tele-doctor loads (doctor id → display). */
 export const TELE_CONSULTATION_DOCTORS = [
-  { id: 49, userId: 178, name: "Amrita Jha" },
-  { id: 134, userId: 4, name: "Dr. Amit" },
+      { id: 102, userId: 602, name: "DR. Ramesh Kumar Yadav" },
+      { id: 104, userId: 608, name: "Dr. Dharam Pal" },
+      { id: 81, userId: 580, name: "DR. Amrita Jha" },
+      { id: 85, userId: 584, name: "Dr. DR Shiv Singh Rajawat" },
 ];
 
 export const TELE_VISIT_TYPE = "TELE";

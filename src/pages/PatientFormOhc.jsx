@@ -53,8 +53,8 @@ const YES_NO_OPTIONS = ["Yes", "No"];
 
 const CONFIGURED_TENANT_ID = Number(import.meta.env.VITE_TENANT_ID);
 
-const getStepFields = (isTenant21) => ({
-  1: isTenant21
+const getStepFields = (isMhcuTenant) => ({
+  1: isMhcuTenant
     ? ["title", "name", "contactNumber", "gender"]
     : [
         "title",
@@ -65,7 +65,7 @@ const getStepFields = (isTenant21) => ({
         "department_id",
         "designation_id",
       ],
-  2: isTenant21
+  2: isMhcuTenant
     ? ["country", "localAddressState", "fincat", "pin", "villageId"]
     : ["country", "localAddressState", "fincat", "pin"],
   3: ["idProof_name", "idProof_number"],
@@ -97,16 +97,16 @@ const PatientRegistrationOhc = () => {
   const { id } = useParams();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
-  const isTenant21 =
+  const isMhcuTenant =
     Number(cookie.get("tenantId")) === CONFIGURED_TENANT_ID;
   const identificationTypeOptions = useMemo(
     () =>
-      isTenant21
+      isMhcuTenant
         ? IDENTIFICATION_TYPES.filter((t) => t.value !== "N/A")
         : IDENTIFICATION_TYPES,
-    [isTenant21],
+    [isMhcuTenant],
   );
-  const STEP_FIELDS = getStepFields(isTenant21);
+  const STEP_FIELDS = getStepFields(isMhcuTenant);
   // const { data: patientApiResponse, isLoading: isFetching } = useGetPatientByIdQuery(id, {
   //     skip: !isEdit,
   // });
@@ -142,15 +142,15 @@ const PatientRegistrationOhc = () => {
       ...filters,
     },
     {
-      skip: !page || !limit || isTenant21,
+      skip: !page || !limit || isMhcuTenant,
     },
   );
 
   const { data: vendors = [] } = useGetComboQuery("ohc-vendor", {
-    skip: isTenant21,
+    skip: isMhcuTenant,
   });
   const { data: villagesRaw = [] } = useGetComboQuery("ohc-village", {
-    skip: !isTenant21,
+    skip: !isMhcuTenant,
   });
   const villages = useMemo(() => {
     const list = Array.isArray(villagesRaw)
@@ -181,7 +181,7 @@ const PatientRegistrationOhc = () => {
       ...filters,
     },
     {
-      skip: !page || !limit || isTenant21,
+      skip: !page || !limit || isMhcuTenant,
     },
   );
   const designationsData = designationData?.data || [];
@@ -290,7 +290,7 @@ const PatientRegistrationOhc = () => {
       country: Yup.string().required("Country is required"),
       localAddressState: Yup.string().required("State is required"),
       occupation: Yup.string(),
-      CO: isTenant21
+      CO: isMhcuTenant
         ? Yup.string()
         : Yup.string().required("Co is required"),
       employeeId: Yup.string(),
@@ -299,24 +299,23 @@ const PatientRegistrationOhc = () => {
         excludeEmptyString: true,
       }),
       // ReferredBy: Yup.string().required("Referred By is required"),
-      idProof_name: isTenant21
-        ? Yup.string()
-            .required("Identification Type is required")
-            .notOneOf(["N/A"], "Please select a valid identification type")
-        : Yup.string().required("Identification Type is required"),
+      idProof_name: Yup.string().required("Identification Type is required"),
 
-      idProof_number: Yup.string().when("idProof_name", {
-        is: (val) => val && val !== "N/A",
-        then: (schema) => schema.required("Identification Number is required"),
-        otherwise: (schema) => schema.notRequired(),
-      }),
-      department_id: isTenant21
+      idProof_number: isMhcuTenant
+        ? Yup.string().required("Identification Number is required")
+        : Yup.string().when("idProof_name", {
+            is: (val) => val && val !== "N/A",
+            then: (schema) =>
+              schema.required("Identification Number is required"),
+            otherwise: (schema) => schema.notRequired(),
+          }),
+      department_id: isMhcuTenant
         ? Yup.mixed()
         : requiredSelect("Department is required"),
-      designation_id: isTenant21
+      designation_id: isMhcuTenant
         ? Yup.mixed()
         : requiredSelect("Designation is required"),
-      villageId: isTenant21
+      villageId: isMhcuTenant
         ? requiredSelect("Village is required")
         : Yup.mixed(),
       ayushmanCardHolder: Yup.string(),
@@ -447,8 +446,15 @@ const PatientRegistrationOhc = () => {
           blood_group: p.blood_group || "",
           diseases: formattedDiseases,
           creditamount: p.creditamount || 0,
-          idProof_number: p.idProof_number || "",
-          idProof_name: p.idProof_name || "",
+          idProof_number:
+            isMhcuTenant &&
+            (p.idProof_name === "N/A" || p.idProof_number === "N/A")
+              ? ""
+              : p.idProof_number || "",
+          idProof_name:
+            isMhcuTenant && p.idProof_name === "N/A"
+              ? ""
+              : p.idProof_name || "",
           employeeId: p.employeeId || "",
           // ReferredBy: p.ReferredBy || "",
           permanentAddress: p.permanentAddress || "",
@@ -480,9 +486,9 @@ const PatientRegistrationOhc = () => {
     }
   }, [patientApiResponse, isEdit]);
 
-  // Preselect Village from existing localAddress for Tenant 21 edit
+  // Preselect Village from existing localAddress for MHCU (configured tenant) edit
   useEffect(() => {
-    if (!isTenant21 || !isEdit || !villages.length) return;
+    if (!isMhcuTenant || !isEdit || !villages.length) return;
     if (formik.values.villageId) return;
 
     const patient = patientApiResponse?.data || patientApiResponse;
@@ -500,11 +506,11 @@ const PatientRegistrationOhc = () => {
     formik.setFieldValue("country", "1");
     setCountryId("1");
     // for prod 23
-    formik.setFieldValue("localAddressState", "13");
-    setStateId("13");
+    formik.setFieldValue("localAddressState", "23");
+    setStateId("23");
     // for prod 508
-    formik.setFieldValue("localAddressDistrict", "190");
-  }, [villages, isEdit, isTenant21, patientApiResponse, formik.values.villageId]);
+    formik.setFieldValue("localAddressDistrict", "508");
+  }, [villages, isEdit, isMhcuTenant, patientApiResponse, formik.values.villageId]);
 
   const referralOptions = Referral_Options.map((option) => option.value);
   const buildPayload = (values) => {
@@ -524,7 +530,7 @@ const PatientRegistrationOhc = () => {
       name: values.name,
       healthCardNumber: values.healthCardNumber,
       gender: values.gender,
-      localAddress: isTenant21
+      localAddress: isMhcuTenant
         ? selectedVillage?.label || values.localAddress || null
         : values.localAddress,
       contactNumber: values.contactNumber,
@@ -550,7 +556,7 @@ const PatientRegistrationOhc = () => {
       // ReferredBy: values.ReferredBy || "",
     };
 
-    if (isTenant21) {
+    if (isMhcuTenant) {
       // Preserve existing hidden-field DB values: do not send them.
       payload.ayushmanCardHolder = parseYesNoToBoolean(
         values.ayushmanCardHolder,
@@ -693,7 +699,7 @@ const PatientRegistrationOhc = () => {
     const years = parseInt(raw, 10) || 0;
     const today = new Date();
     // Configured tenant (MHCU): DOB = 1 Jan of (currentYear - age)
-    const derivedDOB = isTenant21
+    const derivedDOB = isMhcuTenant
       ? new Date(today.getFullYear() - years, 0, 1)
       : new Date(
           today.getFullYear() - years,
@@ -711,14 +717,14 @@ const PatientRegistrationOhc = () => {
 
   /** MHCU: village select → India / Madhya Pradesh / Anuppur */
   const applyMhcuLocationFromVillage = (villageValue) => {
-    if (!isTenant21) return;
+    if (!isMhcuTenant) return;
     if (!villageValue) return;
     formik.setFieldValue("country", "1");
     setCountryId("1");
     // for prod 23
-    formik.setFieldValue("localAddressState", "13");
-    setStateId("13");
-    formik.setFieldValue("localAddressDistrict", "190");
+    formik.setFieldValue("localAddressState", "23");
+    setStateId("23");
+    formik.setFieldValue("localAddressDistrict", "508");
   };
   const selectedDepartment = departments.find(
     (item) => String(item.id) === String(formik.values.department_id),
@@ -741,7 +747,7 @@ const PatientRegistrationOhc = () => {
     Master: "Male",
   };
 
-  const formHeading = isTenant21
+  const formHeading = isMhcuTenant
     ? isEdit
       ? "Edit Registration Form"
       : "Registration Form"
@@ -884,7 +890,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                       className="bg-sky-50 text-gray-600 cursor-not-allowed"
                     />
 
-                    {!isTenant21 && (
+                    {!isMhcuTenant && (
                       <Input
                         {...formik.getFieldProps("CO")}
                         label="C/O"
@@ -893,7 +899,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                       />
                     )}
 
-                    {!isTenant21 && (
+                    {!isMhcuTenant && (
                       <Select
                         {...formik.getFieldProps("relationship")}
                         label="Relationship"
@@ -935,7 +941,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                         formik.errors.contactNumber
                       }
                     />
-                    {!isTenant21 && (
+                    {!isMhcuTenant && (
                       <Input
                         {...formik.getFieldProps("employeeId")}
                         label="Employee Id"
@@ -944,7 +950,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                         }
                       />
                     )}
-                    {!isTenant21 && (
+                    {!isMhcuTenant && (
                       <Select
                         {...formik.getFieldProps("vendor_id")}
                         label="Vendor Name"
@@ -957,7 +963,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                         ))}
                       </Select>
                     )}
-                    {!isTenant21 && (
+                    {!isMhcuTenant && (
                       <Select
                         {...formik.getFieldProps("occupation")}
                         label="Occupation"
@@ -971,7 +977,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                         ))}
                       </Select>
                     )}
-                    {!isTenant21 && (
+                    {!isMhcuTenant && (
                       <Select
                         {...formik.getFieldProps("department_id")}
                         label="Department"
@@ -999,7 +1005,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                       </Select>
                     )}
 
-                    {!isTenant21 && (
+                    {!isMhcuTenant && (
                       <Select
                         {...formik.getFieldProps("designation_id")}
                         label="Designation"
@@ -1024,7 +1030,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                       </Select>
                     )}
 
-                    {isTenant21 && (
+                    {isMhcuTenant && (
                       <Select
                         {...formik.getFieldProps("ayushmanCardHolder")}
                         label="Ayushman Card Holder"
@@ -1038,7 +1044,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                       </Select>
                     )}
 
-                    {isTenant21 && (
+                    {isMhcuTenant && (
                       <Select
                         {...formik.getFieldProps("needHomeCare")}
                         label="Need Home Care"
@@ -1052,7 +1058,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                       </Select>
                     )}
 
-                    {isTenant21 && (
+                    {isMhcuTenant && (
                       <Select
                         {...formik.getFieldProps("specialCategory")}
                         label="Special Category"
@@ -1097,7 +1103,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                       <option>BPL</option>
                     </Select>
 
-                    {isTenant21 ? (
+                    {isMhcuTenant ? (
                       <Select
                         label="Village"
                         required
@@ -1203,13 +1209,13 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                       onChange={formik.handleChange}
                       name="healthCardNumber"
                     />
-                    {!isTenant21 && (
+                    {!isMhcuTenant && (
                       <Input
                         {...formik.getFieldProps("localAddress")}
                         label="Local Address"
                       />
                     )}
-                    {!isTenant21 && (
+                    {!isMhcuTenant && (
                       <Input
                         {...formik.getFieldProps("permanentAddress")}
                         label="Permanent Address"
@@ -1306,8 +1312,12 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
 
                         formik.setFieldValue("idProof_name", value);
 
-                        if (value === "N/A") {
-                          formik.setFieldValue("idProof_number", "N/A");
+                        if (!isMhcuTenant) {
+                          if (value === "N/A") {
+                            formik.setFieldValue("idProof_number", "N/A");
+                          } else if (formik.values.idProof_number === "N/A") {
+                            formik.setFieldValue("idProof_number", "");
+                          }
                         } else if (formik.values.idProof_number === "N/A") {
                           formik.setFieldValue("idProof_number", "");
                         }
@@ -1329,11 +1339,17 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                     {formik.values.idProof_name && (
                       <Input
                         label="Identification Number"
-                        required={formik.values.idProof_name !== "N/A"}
+                        required={
+                          isMhcuTenant ||
+                          formik.values.idProof_name !== "N/A"
+                        }
                         value={formik.values.idProof_number}
                         onChange={formik.handleChange}
                         name="idProof_number"
-                        readOnly={formik.values.idProof_name === "N/A"}
+                        readOnly={
+                          !isMhcuTenant &&
+                          formik.values.idProof_name === "N/A"
+                        }
                         error={
                           formik.touched.idProof_number &&
                           formik.errors.idProof_number
@@ -1375,7 +1391,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                         <b>Contact:</b> {formik.values.contactNumber || "-"}
                       </p>
 
-                      {!isTenant21 && (
+                      {!isMhcuTenant && (
                         <p>
                           <b>C/O:</b> {formik.values.CO || "-"}
                         </p>
@@ -1384,20 +1400,20 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                         <b>Local Address:</b> {formik.values.localAddress}
                       </p> */}
 
-                      {!isTenant21 && (
+                      {!isMhcuTenant && (
                         <p>
                           <b>Relationship:</b>{" "}
                           {formik.values.relationship || "-"}
                         </p>
                       )}
 
-                      {!isTenant21 && (
+                      {!isMhcuTenant && (
                         <p>
                           <b>Employee ID:</b> {formik.values.employeeId || "-"}
                         </p>
                       )}
 
-                      {!isTenant21 && (
+                      {!isMhcuTenant && (
                         <p>
                           <b>Vendor Name:</b> {selectedVendor?.name || "-"}
                         </p>
@@ -1406,33 +1422,33 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                       <p>
                         <b>Category:</b> {formik.values.fincat || "-"}
                       </p>
-                      {!isTenant21 && (
+                      {!isMhcuTenant && (
                         <p>
                           <b>Department:</b> {selectedDepartment?.name || "-"}
                         </p>
                       )}
 
-                      {!isTenant21 && (
+                      {!isMhcuTenant && (
                         <p>
                           <b>Designation:</b> {selectedDesignation?.name || "-"}
                         </p>
                       )}
 
-                      {isTenant21 && (
+                      {isMhcuTenant && (
                         <p>
                           <b>Ayushman Card Holder:</b>{" "}
                           {formik.values.ayushmanCardHolder || "-"}
                         </p>
                       )}
 
-                      {isTenant21 && (
+                      {isMhcuTenant && (
                         <p>
                           <b>Need Home Care:</b>{" "}
                           {formik.values.needHomeCare || "-"}
                         </p>
                       )}
 
-                      {isTenant21 && (
+                      {isMhcuTenant && (
                         <p>
                           <b>Special Category:</b>{" "}
                           {formik.values.specialCategory || "-"}
@@ -1447,7 +1463,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                           {formik.values.residentialstatus || "-"}
                         </p>
 
-                        {!isTenant21 && (
+                        {!isMhcuTenant && (
                           <p>
                             <b>Occupation:</b>{" "}
                             {formik.values.occupation || "-"}
@@ -1495,7 +1511,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                       </div>
 
                       <div className="mt-3">
-                        {isTenant21 ? (
+                        {isMhcuTenant ? (
                           <p>
                             <b>Village:</b>{" "}
                             {selectedVillage?.label ||
@@ -1507,7 +1523,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                             <b>Address:</b> {formik.values.localAddress || "-"}
                           </p>
                         )}
-                        {!isTenant21 && (
+                        {!isMhcuTenant && (
                           <p>
                             <b>Permanent Address:</b>{" "}
                             {formik.values.permanentAddress || "-"}

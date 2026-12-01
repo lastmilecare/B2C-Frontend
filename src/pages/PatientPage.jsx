@@ -14,7 +14,7 @@ const CONFIGURED_TENANT_ID = Number(import.meta.env.VITE_TENANT_ID);
 const PatientPage = () => {
   const location = useLocation();
   const { id } = useParams();
-  const isTenant21 =
+  const isMhcuTenant =
     Number(cookie.get("tenantId")) === CONFIGURED_TENANT_ID;
 
   const [activeTab, setActiveTab] = useState("form");
@@ -45,7 +45,7 @@ const PatientPage = () => {
             }`}
           >
             <ClipboardDocumentIcon className="w-4 h-4" />
-            {isTenant21 ? "Registration Form" : "Worker Form"}
+            {isMhcuTenant ? "Registration Form" : "Worker Form"}
           </button>
 
          
@@ -59,7 +59,7 @@ const PatientPage = () => {
             }`}
           >
             <CreditCardIcon className="w-4 h-4" />
-            {isTenant21 ? "Registration List" : "Worker List"}
+            {isMhcuTenant ? "Registration List" : "Worker List"}
           </button>
 
         </div>

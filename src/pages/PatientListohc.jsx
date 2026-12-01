@@ -22,7 +22,7 @@ const CONFIGURED_TENANT_ID = Number(import.meta.env.VITE_TENANT_ID);
 
 const PatientListohc = () => {
   const navigate = useNavigate();
-  const isTenant21 = Number(cookie.get("tenantId")) === CONFIGURED_TENANT_ID;
+  const isMhcuTenant = Number(cookie.get("tenantId")) === CONFIGURED_TENANT_ID;
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
 
@@ -61,10 +61,10 @@ const PatientListohc = () => {
   const pagination = data?.pagination || {};
 
   const { data: vendors = [] } = useGetComboQuery("ohc-vendor", {
-    skip: isTenant21,
+    skip: isMhcuTenant,
   });
   const { data: villages = [] } = useGetComboQuery("ohc-village", {
-    skip: !isTenant21,
+    skip: !isMhcuTenant,
   });
   const vendorNameById = useMemo(() => {
     const map = {};
@@ -210,7 +210,7 @@ const PatientListohc = () => {
       ],
     },
 
-    ...(isTenant21
+    ...(isMhcuTenant
       ? [
           {
             label: "Village Name",
@@ -345,7 +345,7 @@ const PatientListohc = () => {
       },
     },
 
-    isTenant21
+    isMhcuTenant
       ? {
           name: "Village Name",
           center: true,
@@ -383,7 +383,7 @@ const PatientListohc = () => {
     },
   ];
 
-  const listTitle = isTenant21 ? "Registration List" : "Patient List";
+  const listTitle = isMhcuTenant ? "Registration List" : "Patient List";
   const handleExport = async () => {
     try {
       debugger;

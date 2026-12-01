@@ -46,6 +46,9 @@ import {
   mergeTeleDoctorsFromApi,
 } from "../utils/teleConsultationDoctors";
 
+const GLUCOSE_VITAL_LABEL = "Glucose (mg/dL)";
+const RBS_VITAL_LABEL = "Random Blood Sugar (RBS) (mg/dL)";
+
 const parseChiefComplaintNames = (value) => {
   if (!value || typeof value !== "string") return [];
 
@@ -54,9 +57,6 @@ const parseChiefComplaintNames = (value) => {
     .map((name) => name.trim())
     .filter(Boolean);
 };
-
-const GLUCOSE_VITAL_LABEL = "Glucose (mg/dL)";
-const RBS_VITAL_LABEL = "Random Blood Sugar (RBS) (mg/dL)";
 
 /** Allow blank vitals; only validate when a value is entered. */
 const optionalNumber = (min, max, minMsg, maxMsg) =>
