@@ -68,6 +68,21 @@ const EXACT_MAP = {
   visitor: "आगंतुक",
   driver: "चालक",
   staff: "कर्मचारी",
+  "non employee": "गैर-कर्मचारी",
+  "non-employee": "गैर-कर्मचारी",
+  dependent: "आश्रित",
+  family: "परिवार",
+  self: "स्वयं",
+  company: "कंपनी",
+  ohc: "ओएचसी",
+  temporary: "अस्थायी",
+  permanent: "स्थायी",
+  trainee: "प्रशिक्षु",
+  apprentice: "प्रशिक्षु",
+  apl: "ए.पी.एल.",
+  bpl: "बी.पी.एल.",
+  "above poverty line": "गरीबी रेखा से ऊपर (ए.पी.एल.)",
+  "below poverty line": "गरीबी रेखा से नीचे (बी.पी.एल.)",
   fever: "बुखार",
   headache: "सिरदर्द",
   cough: "खांसी",
@@ -143,7 +158,131 @@ const PHRASE_REPLACEMENTS = [
   ["tablet", "गोली"],
   ["Tablets", "गोली"],
   ["Tablet", "गोली"],
+  ["Sore throat", "गले में खराश"],
+  ["sore throat", "गले में खराश"],
+  ["Back pain", "पीठ दर्द"],
+  ["back pain", "पीठ दर्द"],
+  ["Joint pain", "जोड़ों का दर्द"],
+  ["joint pain", "जोड़ों का दर्द"],
+  ["Skin rash", "त्वचा पर चकत्ते"],
+  ["skin rash", "त्वचा पर चकत्ते"],
+  ["Burning urination", "पेशाब में जलन"],
+  ["burning urination", "पेशाब में जलन"],
+  ["Loose motion", "दस्त"],
+  ["loose motion", "दस्त"],
+  ["Constipation", "कब्ज"],
+  ["constipation", "कब्ज"],
+  ["Giddiness", "चक्कर आना"],
+  ["giddiness", "चक्कर आना"],
+  ["Dizziness", "चक्कर आना"],
+  ["dizziness", "चक्कर आना"],
+  ["Weakness general", "सामान्य कमजोरी"],
+  ["General weakness", "सामान्य कमजोरी"],
+  ["Pain abdomen", "पेट दर्द"],
+  ["Abdominal discomfort", "पेट में असहजता"],
+  ["Breathlessness", "सांस की तकलीफ"],
+  ["breathlessness", "सांस की तकलीफ"],
+  ["Shortness of breath", "सांस की तकलीफ"],
+  ["URTI", "ऊपरी श्वसन संक्रमण"],
+  ["Upper respiratory tract infection", "ऊपरी श्वसन पथ संक्रमण"],
+  ["Acidity", "अम्लता"],
+  ["acidity", "अम्लता"],
+  ["Gastritis", "आमाशयशोथ"],
+  ["gastritis", "आमाशयशोथ"],
+  ["Burning sensation", "जलन की अनुभूति"],
+  ["Itching", "खुजली"],
+  ["itching", "खुजली"],
+  ["Pain", "दर्द"],
+  ["pain", "दर्द"],
+  ["Swelling", "सूजन"],
+  ["swelling", "सूजन"],
+  ["Nausea", "मतली"],
+  ["nausea", "मतली"],
+  ["Malaria", "मलेरिया"],
+  ["malaria", "मलेरिया"],
+  ["Typhoid", "टाइफाइड"],
+  ["typhoid", "टाइफाइड"],
+  ["Dengue", "डेंगू"],
+  ["dengue", "डेंगू"],
+  ["TB", "तपेदिक"],
+  ["Asthma", "दमा"],
+  ["asthma", "दमा"],
 ];
+
+/** Bilingual row labels for Hindi prescription print (English / Hindi). */
+export const HINDI_PRINT_BILINGUAL_LABELS = {
+  remarks: { en: "Complaint Remarks", hi: "शिकायत पर टिप्पणी" },
+  labs: { en: "Lab Tests", hi: "प्रयोगशाला परीक्षण" },
+  otherLabs: { en: "Other Lab", hi: "अन्य प्रयोगशाला" },
+  nextFollowup: { en: "Follow-up (Days)", hi: "अनुवर्ती (दिन)" },
+  preventiveAdvice: { en: "Preventive Advice", hi: "निवारक सलाह" },
+  history: { en: "History", hi: "इतिहास" },
+  otherInstructions: { en: "Other Instructions", hi: "अन्य निर्देश" },
+  referrals: { en: "Referred To", hi: "रेफर किया गया" },
+  referralUrgency: { en: "Referral Urgency", hi: "रेफरल तात्कालिकता" },
+  referralReason: { en: "Referral Reason", hi: "रेफरल का कारण" },
+  referralOutcome: { en: "Referral Outcome", hi: "रेफरल परिणाम" },
+  fitnessStatus: { en: "Fitness Status", hi: "फिटनेस स्थिति" },
+};
+
+export const bilingualPrintLabel = ({ en, hi }) =>
+  hi ? `${en} / ${hi}` : en;
+
+/**
+ * Chief complaints: medical Hindi terms only (no Latin transliteration).
+ */
+export const translateChiefComplaintsForPrint = (value) => {
+  if (value === null || value === undefined || value === "") return "-";
+  return String(value)
+    .split(",")
+    .map((part) => {
+      const trimmed = part.trim();
+      if (!trimmed) return "";
+      if (DEVANAGARI_RE.test(trimmed) && !hasLatin(trimmed)) return trimmed;
+
+      const exact = translateExact(trimmed);
+      if (exact) return exact;
+
+      return convertTextForHindiPrint(trimmed, { mode: "instruction" });
+    })
+    .filter(Boolean)
+    .join(", ");
+};
+
+const hindiTextForBilingual = (value) => {
+  if (value === null || value === undefined || value === "") return "";
+  const raw = String(value).trim();
+  if (!raw) return "";
+
+  if (DEVANAGARI_RE.test(raw) && !hasLatin(raw)) return raw;
+
+  const exact = translateExact(raw);
+  if (exact) return exact;
+
+  let text = applySentencePhrases(raw);
+  text = applyPhraseReplacements(text);
+  return convertTextForHindiPrint(text, { mode: "instruction" });
+};
+
+/** English value preserved; Hindi translation appended when different. */
+export const bilingualPrintValue = (value) => {
+  const en =
+    value === null || value === undefined || String(value).trim() === ""
+      ? "-"
+      : String(value).trim();
+  if (en === "-") return "-";
+
+  const hi =
+    en.includes(",") && !en.includes("\n")
+      ? en
+          .split(",")
+          .map((p) => hindiTextForBilingual(p.trim()))
+          .join(", ")
+      : hindiTextForBilingual(en);
+
+  if (!hi || hi === en) return en;
+  return `${en} / ${hi}`;
+};
 
 const DEGREE_ABBREVIATIONS = new Set([
   "mbbs",
@@ -223,9 +362,57 @@ export const convertTextForHindiPrint = (value, options = {}) => {
     return transliterateProperName(text);
   }
 
-  if (mode === "instruction" && !hasLatin(text)) return text;
+  if (mode === "address") {
+    return transliterateMixedText(text, { transliterateNumbersAsWords });
+  }
 
-  return transliterateMixedText(text, { transliterateNumbersAsWords });
+  return text;
+};
+
+/** Category (APL / BPL etc.): mapped Hindi only; other values shown as stored. */
+/**
+ * Chief complaints for Hindi print: prefer DB name_hindi (diseases master).
+ */
+export const resolveChiefComplaintsHindiDisplay = (
+  chiefComplaints,
+  { chiefComplaintsHindi, diseases = [] } = {},
+) => {
+  if (chiefComplaintsHindi && String(chiefComplaintsHindi).trim()) {
+    return String(chiefComplaintsHindi).trim();
+  }
+  if (chiefComplaints === null || chiefComplaints === undefined) return chiefComplaints;
+  const raw = String(chiefComplaints).trim();
+  if (!raw) return raw;
+
+  const hindiByName = new Map(
+    diseases
+      .filter((d) => d?.name)
+      .map((d) => [
+        String(d.name).toLowerCase().trim(),
+        String(d.name_hindi || d.nameHindi || "").trim(),
+      ])
+      .filter(([, hi]) => hi),
+  );
+
+  return raw
+    .split(",")
+    .map((part) => {
+      const english = part.trim();
+      if (!english) return "";
+      const fromMaster = hindiByName.get(english.toLowerCase());
+      if (fromMaster) return fromMaster;
+      return translateExact(english) || english;
+    })
+    .filter(Boolean)
+    .join(", ");
+};
+
+export const translateCategoryForHindiPrint = (value) => {
+  if (value === null || value === undefined || String(value).trim() === "") {
+    return value;
+  }
+  const exact = translateExact(value);
+  return exact ?? String(value).trim();
 };
 
 export const translateCommaList = (value) => {
@@ -284,13 +471,17 @@ const translateQualification = (qualification) => {
 /** Org address line for Hindi print header */
 export const convertAddressForHindiPrint = (address) => {
   if (!address) return address;
-  return convertTextForHindiPrint(address);
+  return convertTextForHindiPrint(address, { mode: "address" });
 };
 
 /**
  * Returns a shallow copy of prescription list row data with Hindi text for print.
  */
-export const translatePrescriptionForHindiPrint = (data, tenantFeatures = {}) => {
+export const translatePrescriptionForHindiPrint = (
+  data,
+  tenantFeatures = {},
+  diseases = [],
+) => {
   if (!data) return data;
 
   const showReferral = tenantFeatures.enableStructuredReferral;
@@ -300,8 +491,11 @@ export const translatePrescriptionForHindiPrint = (data, tenantFeatures = {}) =>
     ...data,
     patientName: transliterateProperName(data.patientName),
     gender: translateGender(data.gender),
-    patientType: convertTextForHindiPrint(data.patientType),
-    chiefComplaints: translateCommaList(data.chiefComplaints),
+    patientType: translateCategoryForHindiPrint(data.patientType),
+    chiefComplaints: resolveChiefComplaintsHindiDisplay(data.chiefComplaints, {
+      chiefComplaintsHindi: data.chiefComplaintsHindi,
+      diseases,
+    }),
     remarks: convertTextForHindiPrint(data.remarks, { mode: "instruction" }),
     labs: translateCommaList(data.labs),
     otherLabs: convertTextForHindiPrint(data.otherLabs),
@@ -332,13 +526,10 @@ export const translatePrescriptionForHindiPrint = (data, tenantFeatures = {}) =>
     doctor: data.doctor
       ? {
           ...data.doctor,
-          name: transliterateProperName(data.doctor.name),
           qualification: translateQualification(data.doctor.qualification),
         }
       : data.doctor,
-    adviceList: Array.isArray(data.adviceList)
-      ? data.adviceList.map(translateMedicineRow)
-      : data.adviceList,
+    adviceList: data.adviceList,
     nextFollowup: data.nextFollowup
       ? `${data.nextFollowup} दिन`
       : data.nextFollowup,

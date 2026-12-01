@@ -99,6 +99,13 @@ const PatientRegistrationOhc = () => {
   const navigate = useNavigate();
   const isTenant21 =
     Number(cookie.get("tenantId")) === CONFIGURED_TENANT_ID;
+  const identificationTypeOptions = useMemo(
+    () =>
+      isTenant21
+        ? IDENTIFICATION_TYPES.filter((t) => t.value !== "N/A")
+        : IDENTIFICATION_TYPES,
+    [isTenant21],
+  );
   const STEP_FIELDS = getStepFields(isTenant21);
   // const { data: patientApiResponse, isLoading: isFetching } = useGetPatientByIdQuery(id, {
   //     skip: !isEdit,
@@ -292,7 +299,11 @@ const PatientRegistrationOhc = () => {
         excludeEmptyString: true,
       }),
       // ReferredBy: Yup.string().required("Referred By is required"),
-      idProof_name: Yup.string().required("Identification Type is required"),
+      idProof_name: isTenant21
+        ? Yup.string()
+            .required("Identification Type is required")
+            .notOneOf(["N/A"], "Please select a valid identification type")
+        : Yup.string().required("Identification Type is required"),
 
       idProof_number: Yup.string().when("idProof_name", {
         is: (val) => val && val !== "N/A",
@@ -1308,7 +1319,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow " : "text-gray-400"}`}
                       }
                     >
                       <option value="">Select</option>
-                      {IDENTIFICATION_TYPES.map((b) => (
+                      {identificationTypeOptions.map((b) => (
                         <option key={b.value} value={b.value}>
                           {b.label}
                         </option>

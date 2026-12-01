@@ -22,6 +22,12 @@ const DEFAULT_FEATURES = {
   enableAdminAnalysis: false,
   enableMhcuRegistrationAutos: false,
   enableHindiPrescriptionPrint: false,
+  /** MHCU: vitals label “Random Blood Sugar (RBS)” instead of Glucose */
+  enableRbsVitalLabel: false,
+  /** MHCU: Patient Details table full-width column layout */
+  enablePatientDetailsWideTable: false,
+  /** MHCU: bilingual multi-select preventive advice on OHC prescription */
+  enablePreventiveAdviceMultiSelect: false,
 };
 
 const CONFIGURED_TENANT_FEATURES = {
@@ -38,6 +44,9 @@ const CONFIGURED_TENANT_FEATURES = {
   enableAdminAnalysis: true,
   enableMhcuRegistrationAutos: true,
   enableHindiPrescriptionPrint: true,
+  enableRbsVitalLabel: true,
+  enablePatientDetailsWideTable: true,
+  enablePreventiveAdviceMultiSelect: true,
 };
 
 export const getTenantFeatures = (tenantId) => {
