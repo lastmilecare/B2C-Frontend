@@ -142,7 +142,7 @@ const OhcPrescriptionPrint = forwardRef(({ data }, ref) => {
               "Pulse",
               "SpO₂",
               "Temp",
-              "Glucose",
+              tenantFeatures.enableRbsVitalLabel ? "RBS" : "Glucose",
               "Ht",
               "Wt",
               ...(showHb ? ["Hb"] : []),

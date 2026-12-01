@@ -148,18 +148,21 @@ export default function JoinCall({
 
   const remotes = Object.values(participants).filter((p) => !p.local);
 
+  const videoTileClass =
+    "relative h-[min(36vh,calc((100vw-4rem)*9/16),360px)] w-full overflow-hidden rounded-xl bg-slate-800 md:h-[min(calc(50dvh-7rem),calc((50vw-5rem)*9/16),420px)]";
+
   return (
-    <div className="min-h-[70vh] bg-slate-900 text-white p-4 flex flex-col gap-4">
-      <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="relative rounded-xl overflow-hidden bg-slate-800 min-h-[240px]">
+    <div className="flex w-full flex-col gap-3 rounded-xl bg-slate-900 p-3 text-white sm:p-4">
+      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 justify-items-center gap-3 sm:gap-4 md:grid-cols-2">
+        <div className={videoTileClass}>
           <video
             ref={localVideoRef}
             autoPlay
             muted
             playsInline
-            className="w-full h-full object-cover"
+            className="absolute inset-0 h-full w-full object-contain"
           />
-          <div className="absolute bottom-2 left-2 text-xs bg-black/50 px-2 py-1 rounded">
+          <div className="absolute bottom-2 left-2 rounded bg-black/50 px-2 py-1 text-xs">
             You {isMuted ? "(Muted)" : ""}
           </div>
         </div>
@@ -168,14 +171,11 @@ export default function JoinCall({
           const videoTrack = p.tracks?.video?.track;
           const audioTrack = p.tracks?.audio?.track;
           return (
-            <div
-              key={p.session_id}
-              className="relative rounded-xl overflow-hidden bg-slate-800 min-h-[240px]"
-            >
+            <div key={p.session_id} className={videoTileClass}>
               <video
                 autoPlay
                 playsInline
-                className="w-full h-full object-cover"
+                className="absolute inset-0 h-full w-full object-contain"
                 ref={(el) => {
                   if (videoTrack && el) {
                     el.srcObject = new MediaStream([videoTrack]);
@@ -201,7 +201,7 @@ export default function JoinCall({
         })}
       </div>
 
-      <div className="flex items-center justify-center gap-3 py-3">
+      <div className="flex shrink-0 items-center justify-center gap-3 py-2">
         {isJoined ? (
           <>
             <button

@@ -375,7 +375,7 @@ const OhcPrescriptionList = () => {
 
     // in this case, if showHindiPrint is true, we can add "printHindi" to the action buttons
   const listActionButtons = showHindiPrint
-    ? [...baseActionButtons,]
+    ? [...baseActionButtons]
     : baseActionButtons;
 
   return (
