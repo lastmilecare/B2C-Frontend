@@ -367,16 +367,28 @@ export const api = createApi({
     }),
 
     getMediceneList: build.query({
-      query: ({ searchTerm, code, itemtypeid } = {}) => ({
+      query: ({
+        searchTerm,
+        search,
+        code,
+        itemtypeid,
+        page = 1,
+        limit = 20,
+        isActive = true,
+        sortBy = "descriptions",
+        sortOrder = "ASC",
+      } = {}) => ({
         url: "/medicine-inventory",
         method: "GET",
         params: {
-          search: searchTerm,
+          search: searchTerm ?? search,
           code,
           itemTypeId: itemtypeid,
-          isActive: true,
-          sortBy: "descriptions",
-          sortOrder: "ASC",
+          page,
+          limit,
+          isActive,
+          sortBy,
+          sortOrder,
         },
       }),
     }),

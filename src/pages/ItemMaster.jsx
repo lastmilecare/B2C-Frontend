@@ -15,6 +15,7 @@ import CommonList from "../components/CommonList";
 import {
   formatDate,
   formatTime,
+  getApiErrorMessage,
 } from "../utils/helper";
 const ItemMaster = () => {
   const [activateItem] = useActivateItemMutation();
@@ -24,6 +25,10 @@ const ItemMaster = () => {
   const [updateItem] = useUpdateItemMutation();
   const [searchClicked, setSearchClicked] = useState(false);
   const [searchResult, setSearchResult] = useState([]);
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const [totalRows, setTotalRows] = useState(0);
+  const [listLoading, setListLoading] = useState(false);
   const getCookieUserId = () => {
     const id = Number(cookie.get("user_id")) || 0;
     return id;
@@ -69,8 +74,10 @@ const ItemMaster = () => {
         formik.setFieldValue("addedby", currentUserId);
 
       } catch (error) {
-        
-        healthAlerts.error("Something went wrong");
+        healthAlerts.error(
+          getApiErrorMessage(error, "Something went wrong"),
+          "Item Master",
+        );
       }
     },
   });
@@ -82,21 +89,35 @@ const ItemMaster = () => {
     }
   }, []);
   const { data: medicineTypes = [] } = useGetComboQuery("medicine-type");
-  const [fetchItems, { data }] = useLazyGetMediceneListQuery();
-  const handleSearch = async () => {
+  const [fetchItems] = useLazyGetMediceneListQuery();
+
+  const loadItems = async (pageNum = page, limitNum = limit) => {
     try {
+      setListLoading(true);
       const result = await fetchItems({
-        search: formik.values.description,
+        searchTerm: formik.values.description,
         code: formik.values.itemCode,
-        itemtypeid: formik.values.itemtypeid,
+        itemtypeid: formik.values.itemtypeid || undefined,
+        page: pageNum,
+        limit: limitNum,
+        isActive: "all",
+        sortBy: "addeddate",
+        sortOrder: "DESC",
       }).unwrap();
 
       setSearchResult(result.data || []);
+      setTotalRows(result.pagination?.totalRecords ?? 0);
+      setPage(pageNum);
+      setLimit(limitNum);
       setSearchClicked(true);
     } catch (err) {
       healthAlerts.error("Search Failed");
+    } finally {
+      setListLoading(false);
     }
   };
+
+  const handleSearch = () => loadItems(1, limit);
   return (
     <div className="max-w-6xl mx-auto mt-8 bg-white p-6 rounded-2xl shadow border">
       <h2 className="text-2xl font-bold text-sky-700 mb-6">
@@ -200,6 +221,9 @@ const ItemMaster = () => {
               onClick={() => {
                 formik.resetForm();
                 setSearchClicked(false);
+                setSearchResult([]);
+                setPage(1);
+                setTotalRows(0);
               }}
               className="bg-gray-100 px-4 py-2 rounded-lg"
             >
@@ -216,7 +240,7 @@ const ItemMaster = () => {
               columns={[
                 {
                   name: "S.No",
-                  selector: (row, index) => index + 1,
+                  selector: (row, index) => (page - 1) * limit + index + 1,
                   width: "80px",
                 },
                 {
@@ -257,6 +281,12 @@ const ItemMaster = () => {
                 },
               ]}
               data={searchResult}
+              totalRows={totalRows}
+              currentPage={page}
+              perPage={limit}
+              onPageChange={(newPage) => loadItems(newPage, limit)}
+              onPerPageChange={(newLimit) => loadItems(1, newLimit)}
+              isLoading={listLoading}
               enableActions
               actionButtons={["edit", "status"]}
               onEdit={(row) => {
@@ -279,7 +309,7 @@ const ItemMaster = () => {
                     healthAlerts.success("Item Activated Successfully");
                   }
 
-                  handleSearch(); 
+                  loadItems(page, limit);
                 } catch (error) {
                   
                   healthAlerts.error("Operation Failed");

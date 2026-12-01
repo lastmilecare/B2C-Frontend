@@ -1,16 +1,20 @@
 import React, { forwardRef, useEffect, useMemo } from "react";
-import { useGetOrgProfilesQuery } from "../redux/apiSlice";
+import {
+  useGetOrgProfilesQuery,
+  useGetComboQuery,
+} from "../redux/apiSlice";
 import { cookie } from "../utils/cookie";
 import { formatDateTime2 } from "../utils/helper";
 import { getTenantFeatures } from "../config/tenantFeatures";
 import {
   translatePrescriptionForHindiPrint,
   convertAddressForHindiPrint,
+  HINDI_PRINT_BILINGUAL_LABELS,
 } from "../utils/prescriptionHindiPrint";
 
 /**
- * Hindi compact A4 print for configured-tenant OHC Prescription List only.
- * Independent from OhcPrescriptionPrint (English).
+ * Hindi-format OHC prescription print (configured tenant list).
+ * Headings in Hindi; vitals numeric; doctor name kept as stored (English).
  */
 const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
   useEffect(() => {
@@ -27,9 +31,11 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
   const center_id = cookie.get("center_id");
   const tenant_id = cookie.get("tenantId");
   const tenantFeatures = getTenantFeatures(tenant_id);
+  const { data: diseases = [] } = useGetComboQuery("diseases-byname");
+
   const printData = useMemo(
-    () => translatePrescriptionForHindiPrint(data, tenantFeatures),
-    [data, tenantFeatures],
+    () => translatePrescriptionForHindiPrint(data, tenantFeatures, diseases),
+    [data, tenantFeatures, diseases],
   );
 
   const { data: oragnisationData, isLoading } = useGetOrgProfilesQuery({
@@ -60,6 +66,61 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
   const showHb = tenantFeatures.enableHemoglobin;
   const showReferral = tenantFeatures.enableStructuredReferral;
   const showFitness = tenantFeatures.enableFitnessStatus;
+
+  const detailRows = [
+    [HINDI_PRINT_BILINGUAL_LABELS.remarks.hi, printData?.remarks],
+    [HINDI_PRINT_BILINGUAL_LABELS.labs.hi, printData?.labs],
+    [HINDI_PRINT_BILINGUAL_LABELS.otherLabs.hi, printData?.otherLabs],
+    [HINDI_PRINT_BILINGUAL_LABELS.nextFollowup.hi, printData?.nextFollowup],
+    [HINDI_PRINT_BILINGUAL_LABELS.preventiveAdvice.hi, printData?.preventiveAdvice],
+    [HINDI_PRINT_BILINGUAL_LABELS.history.hi, printData?.history],
+    [
+      HINDI_PRINT_BILINGUAL_LABELS.otherInstructions.hi,
+      printData?.otherInstructions,
+    ],
+    ...(showReferral
+      ? [
+          [HINDI_PRINT_BILINGUAL_LABELS.referrals.hi, printData?.referrals],
+          [
+            HINDI_PRINT_BILINGUAL_LABELS.referralUrgency.hi,
+            printData?.referralUrgency,
+          ],
+          [
+            HINDI_PRINT_BILINGUAL_LABELS.referralReason.hi,
+            printData?.referralReason,
+          ],
+          [
+            HINDI_PRINT_BILINGUAL_LABELS.referralOutcome.hi,
+            printData?.referralOutcome,
+          ],
+        ]
+      : []),
+    ...(showFitness
+      ? [[HINDI_PRINT_BILINGUAL_LABELS.fitnessStatus.hi, printData?.fitnessStatus]]
+      : []),
+  ];
+
+  const vitalHeaders = [
+    "बीपी (सिस)",
+    "बीपी (डाय)",
+    "नाड़ी",
+    "SpO₂",
+    "तापमान",
+    tenantFeatures.enableRbsVitalLabel ? "RBS" : "ग्लूकोज",
+    "ऊँचाई",
+    "वज़न",
+    ...(showHb ? ["Hb"] : []),
+  ];
+
+  const medicineHeaders = [
+    "S.no",
+    "Name",
+    "Type",
+    "Dosage",
+    "Instruction",
+    "Time",
+    "Days",
+  ];
 
   return (
     <div ref={ref} style={root}>
@@ -100,10 +161,10 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
       </div>
       <div style={metaRow}>
         <span>
-          <b>बिल नंबर:</b> {printData?.billNo ?? "-"}
+          <b>बिल नंबर:</b> {data?.billNo ?? "-"}
         </span>
         <span>
-          <b>यूएचआईडी:</b> {printData?.picasoId ?? "-"}
+          <b>यूएचआईडी:</b> {data?.picasoId ?? "-"}
         </span>
       </div>
 
@@ -123,12 +184,12 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
               <b>नाम</b> : {printData?.patientName || "-"}
             </td>
             <td style={td}>
-              <b>चिकित्सक</b> : {printData?.doctor?.name || "-"}
+              <b>चिकित्सक</b> : {data?.doctor?.name || "-"}
             </td>
           </tr>
           <tr>
             <td style={td}>
-              <b>आयु</b> : {printData?.age || "-"}
+              <b>आयु</b> : {data?.age ?? "-"}
             </td>
             <td style={td}>
               <b>योग्यता</b> : {printData?.doctor?.qualification || "-"}
@@ -140,16 +201,20 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
             </td>
             <td style={td}>
               <b>पंजीकरण संख्या</b> :{" "}
-              {printData?.doctor?.registration_number || "-"}
+              {data?.doctor?.registration_number || "-"}
             </td>
           </tr>
           <tr>
             <td style={td}>
-              <b>संपर्क</b> : {printData?.contactNo || "-"}
-            </td>
-            <td style={td}>
               <b>श्रेणी</b> : {printData?.patientType || "-"}
             </td>
+            <td style={td} />
+          </tr>
+          <tr>
+            <td style={td}>
+              <b>संपर्क</b> : {data?.contactNo || "-"}
+            </td>
+            <td style={td} />
           </tr>
         </tbody>
       </table>
@@ -158,17 +223,7 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
       <table style={table}>
         <thead>
           <tr>
-            {[
-              "बीपी (सिस)",
-              "बीपी (डाय)",
-              "नाड़ी",
-              "SpO₂",
-              "ताप",
-              "ग्लूकोज",
-              "ऊँचाई",
-              "वज़न",
-              ...(showHb ? ["Hb"] : []),
-            ].map((h) => (
+            {vitalHeaders.map((h) => (
               <th key={h} style={th}>
                 {h}
               </th>
@@ -190,19 +245,11 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
         </tbody>
       </table>
 
-      <div style={sectionTitle}>निर्धारित दवाएँ</div>
+      <div style={sectionTitle}>PRESCRIBED MEDICINES</div>
       <table style={table}>
         <thead>
           <tr>
-            {[
-              "क्र.",
-              "नाम",
-              "प्रकार",
-              "मात्रा",
-              "निर्देश",
-              "समय",
-              "दिन",
-            ].map((h) => (
+            {medicineHeaders.map((h) => (
               <th key={h} style={th}>
                 {h}
               </th>
@@ -210,13 +257,17 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
           </tr>
         </thead>
         <tbody>
-          {printData?.adviceList?.length > 0 ? (
-            printData.adviceList.map((m, i) => (
+          {data?.adviceList?.length > 0 ? (
+            data.adviceList.map((m, i) => (
               <tr key={i}>
                 <td style={tdC}>{i + 1}</td>
                 <td style={tdC}>{m.item}</td>
                 <td style={tdC}>{m.typeOfMedicine}</td>
-                <td style={tdC}>{m.dosage}</td>
+                <td style={tdC}>
+                  {m.typeOfMedicine?.toLowerCase() === "syrup"
+                    ? `${m.dosage} mL`
+                    : m.dosage}
+                </td>
                 <td style={tdC}>{m.remarks}</td>
                 <td style={tdC}>{m.pillsConsumption}</td>
                 <td style={tdC}>{m.duration}</td>
@@ -234,38 +285,23 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
 
       <table style={{ ...table, border: "none", marginTop: "6px" }}>
         <colgroup>
-          <col style={{ width: "28%" }} />
-          <col style={{ width: "72%" }} />
+          <col style={{ width: "32%" }} />
+          <col style={{ width: "68%" }} />
         </colgroup>
         <tbody>
-          {[
-            ["मुख्य शिकायतें", printData?.chiefComplaints],
-            ["शिकायत पर टिप्पणी", printData?.remarks],
-            ["प्रयोगशाला परीक्षण", printData?.labs],
-            ["अन्य प्रयोगशाला", printData?.otherLabs],
-            ["अनुवर्ती (दिन)", printData?.nextFollowup],
-            ["निवारक सलाह", printData?.preventiveAdvice],
-            ["इतिहास", printData?.history],
-            ["अन्य निर्देश", printData?.otherInstructions],
-            ...(showReferral
-              ? [
-                  ["रेफर किया गया", printData?.referrals],
-                  ["रेफरल तात्कालिकता", printData?.referralUrgency],
-                  ["रेफरल का कारण", printData?.referralReason],
-                  ["रेफरल परिणाम", printData?.referralOutcome],
-                ]
-              : []),
-            ...(showFitness
-              ? [["फिटनेस स्थिति", printData?.fitnessStatus]]
-              : []),
-          ].map(([label, val]) => (
+          <tr>
+            <td style={{ ...tdPlain, fontWeight: 700, whiteSpace: "nowrap" }}>
+              मुख्य शिकायतें
+            </td>
+            <td style={tdPlain}>: {printData?.chiefComplaints || "-"}</td>
+          </tr>
+          {detailRows.map(([label, val]) => (
             <tr key={label}>
               <td
                 style={{
                   ...tdPlain,
                   fontWeight: 700,
                   whiteSpace: "nowrap",
-                  width: "28%",
                 }}
               >
                 {label}
@@ -278,7 +314,7 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
 
       <div style={signBlock}>
         <div>चिकित्सक के हस्ताक्षर एवं मुहर</div>
-        <div style={{ marginTop: "4px" }}>{printData?.doctor?.name || ""}</div>
+        <div style={{ marginTop: "4px" }}>{data?.doctor?.name || ""}</div>
       </div>
     </div>
   );

@@ -11,6 +11,7 @@ import {
   CheckCircleIcon,
 } from "@heroicons/react/24/outline";
 import DiseaseSelect from "../components/DiseaseSelect";
+import PreventiveAdviceSelect from "../components/PreventiveAdviceSelect";
 import useDebounce from "../hooks/useDebounce";
 import {
   useSearchOpdBillNoQuery,
@@ -54,6 +55,9 @@ const parseChiefComplaintNames = (value) => {
     .filter(Boolean);
 };
 
+const GLUCOSE_VITAL_LABEL = "Glucose (mg/dL)";
+const RBS_VITAL_LABEL = "Random Blood Sugar (RBS) (mg/dL)";
+
 /** Allow blank vitals; only validate when a value is entered. */
 const optionalNumber = (min, max, minMsg, maxMsg) =>
   Yup.number()
@@ -69,6 +73,15 @@ const optionalNumber = (min, max, minMsg, maxMsg) =>
 
 const OhcPrescriptionForm = () => {
   const tenantFeatures = getTenantFeatures(cookie.get("tenantId"));
+  const glucoseVitalLabel = tenantFeatures.enableRbsVitalLabel
+    ? RBS_VITAL_LABEL
+    : GLUCOSE_VITAL_LABEL;
+  const glucoseValidationLow = tenantFeatures.enableRbsVitalLabel
+    ? "RBS too low"
+    : "Glucose too low";
+  const glucoseValidationHigh = tenantFeatures.enableRbsVitalLabel
+    ? "RBS too high"
+    : "Glucose too high";
   const loggedInRole = String(cookie.get("role") || "").toUpperCase();
   const isLoggedInDoctor = loggedInRole === "DOCTOR";
   const showDoctorAvailabilitySection =
@@ -303,7 +316,10 @@ const OhcPrescriptionForm = () => {
         : values.ReferTo || null,
       ...(tenantFeatures.enableStructuredReferral
         ? {
-            referralReason: values.referralReason || null,
+            referralReason:
+              values.referralTo === "Specialist"
+                ? values.referralSpecialistArea?.trim() || null
+                : values.referralReason?.trim() || null,
             referralUrgency: values.referralUrgency || null,
             referralOutcome: values.referralOutcome || null,
           }
@@ -386,6 +402,7 @@ const OhcPrescriptionForm = () => {
       ReferTo: "",
       referralTo: "",
       referralReason: "",
+      referralSpecialistArea: "",
       referralUrgency: "",
       referralOutcome: "",
       fitnessStatus: "",
@@ -430,7 +447,12 @@ const OhcPrescriptionForm = () => {
       ),
       height: optionalNumber(30, 250, "Invalid height", "Invalid height"),
       weight: optionalNumber(2, 300, "Invalid weight", "Invalid weight"),
-      glucose: optionalNumber(20, 700, "Glucose too low", "Glucose too high"),
+      glucose: optionalNumber(
+        20,
+        700,
+        glucoseValidationLow,
+        glucoseValidationHigh,
+      ),
       haemoglobin: optionalNumber(
         1,
         25,
@@ -450,6 +472,20 @@ const OhcPrescriptionForm = () => {
             }),
           }
         : {}),
+      ...(tenantFeatures.enableStructuredReferral
+        ? {
+            referralSpecialistArea: Yup.string().when("referralTo", {
+              is: "Specialist",
+              then: (schema) =>
+                schema
+                  .trim()
+                  .required(
+                    "Enter specialist / area for treatment",
+                  ),
+              otherwise: (schema) => schema.notRequired(),
+            }),
+          }
+        : {}),
     }),
     onSubmit: async (values) => {
       const errors = await formik.validateForm();
@@ -462,7 +498,11 @@ const OhcPrescriptionForm = () => {
           }, {}),
         );
 
-        if (errors.isDoctorAvailable || errors.teleDoctorId) {
+        if (
+          errors.isDoctorAvailable ||
+          errors.teleDoctorId ||
+          errors.referralSpecialistArea
+        ) {
           setActiveStep(3);
         } else if (
           errors.bpsystolic ||
@@ -673,7 +713,14 @@ const OhcPrescriptionForm = () => {
       haemoglobin: row.haemoglobin ?? "",
       diagnosis: row.physicalFindings ?? "",
       referralTo: row.referrals ?? "",
-      referralReason: row.referralReason ?? "",
+      referralReason:
+        (row.referrals ?? "") === "Specialist"
+          ? ""
+          : row.referralReason ?? "",
+      referralSpecialistArea:
+        (row.referrals ?? "") === "Specialist"
+          ? row.referralReason ?? ""
+          : "",
       referralUrgency: row.referralUrgency ?? "",
       referralOutcome: row.referralOutcome ?? "",
       fitnessStatus: row.fitnessStatus ?? "",
@@ -952,7 +999,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow" : "text-gray-400"}
                   />
                   <Input
                     {...formik.getFieldProps("glucose")}
-                    label="Glucose (mg/dL)"
+                    label={glucoseVitalLabel}
                     type="number"
                     inputProps={{
                       min: 20,
@@ -1034,11 +1081,19 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow" : "text-gray-400"}
                       formik.setFieldValue("followup", e.target.value);
                     }}
                   />
-                  <Input
-                    {...formik.getFieldProps("advice")}
-                    placeholder="Preventive Advice"
-                    label="Preventive Advice"
-                  />
+                  {tenantFeatures.enablePreventiveAdviceMultiSelect ? (
+                    <PreventiveAdviceSelect
+                      label="Preventive Advice"
+                      value={formik.values.advice}
+                      onChange={(val) => formik.setFieldValue("advice", val)}
+                    />
+                  ) : (
+                    <Input
+                      {...formik.getFieldProps("advice")}
+                      placeholder="Preventive Advice"
+                      label="Preventive Advice"
+                    />
+                  )}
                   <Input
                     {...formik.getFieldProps("history")}
                     placeholder="History"
@@ -1081,7 +1136,18 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow" : "text-gray-400"}
                     </h4>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                       <Select
-                        {...formik.getFieldProps("referralTo")}
+                        name="referralTo"
+                        value={formik.values.referralTo}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          formik.setFieldValue("referralTo", value);
+                          if (value === "Specialist") {
+                            formik.setFieldValue("referralReason", "");
+                          } else {
+                            formik.setFieldValue("referralSpecialistArea", "");
+                          }
+                        }}
+                        onBlur={formik.handleBlur}
                         label="Referred To"
                       >
                         <option value="">Select</option>
@@ -1104,11 +1170,23 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow" : "text-gray-400"}
                         ))}
                       </Select>
 
-                      <Input
-                        {...formik.getFieldProps("referralReason")}
-                        label="Reason"
-                        placeholder="Reason for referral"
-                      />
+                      {formik.values.referralTo === "Specialist" ? (
+                        <Input
+                          {...formik.getFieldProps("referralSpecialistArea")}
+                          label="Specialist / area for treatment"
+                          placeholder="Type specialist field or treatment area"
+                          error={
+                            formik.touched.referralSpecialistArea &&
+                            formik.errors.referralSpecialistArea
+                          }
+                        />
+                      ) : (
+                        <Input
+                          {...formik.getFieldProps("referralReason")}
+                          label="Reason"
+                          placeholder="Reason for referral"
+                        />
+                      )}
 
                       <Input
                         {...formik.getFieldProps("referralOutcome")}
@@ -1475,7 +1553,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow" : "text-gray-400"}
                     </p>
                   )}
                   <p>
-                    <b>Glucose (mg/dL):</b> {formik.values.glucose}
+                    <b>{glucoseVitalLabel}:</b> {formik.values.glucose || "-"}
                   </p>
                 </div>
 
@@ -1515,7 +1593,14 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow" : "text-gray-400"}
                       <b>Urgency:</b> {formik.values.referralUrgency || "-"}
                     </p>
                     <p>
-                      <b>Reason:</b> {formik.values.referralReason || "-"}
+                      <b>
+                        {formik.values.referralTo === "Specialist"
+                          ? "Specialist / area for treatment:"
+                          : "Reason:"}
+                      </b>{" "}
+                      {formik.values.referralTo === "Specialist"
+                        ? formik.values.referralSpecialistArea || "-"
+                        : formik.values.referralReason || "-"}
                     </p>
                     <p>
                       <b>Outcome:</b> {formik.values.referralOutcome || "-"}
@@ -1681,6 +1766,7 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow" : "text-gray-400"}
                         glucose: "",
                         referralTo: "",
                         referralReason: "",
+                        referralSpecialistArea: "",
                         referralUrgency: "",
                         referralOutcome: "",
                         fitnessStatus: "",

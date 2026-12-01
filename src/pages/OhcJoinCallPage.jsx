@@ -17,8 +17,8 @@ export default function OhcJoinCallPage() {
   };
 
   return (
-    <div className="p-4">
-      <div className="mb-3 flex items-center justify-between">
+    <div className="mx-auto flex w-full max-w-7xl min-h-0 flex-col">
+      <div className="mb-3 flex shrink-0 items-center justify-between">
         <h1 className="text-lg font-semibold text-sky-800">Tele Consultation</h1>
         <button
           type="button"
