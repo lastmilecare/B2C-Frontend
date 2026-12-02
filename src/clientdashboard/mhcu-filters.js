@@ -7,7 +7,8 @@ import { MHCU_VILLAGE_NAMES } from "../data/dummy/tenants/mhcu-adani/villages";
  * Order: Date → Village → Category (APL/BPL) → Gender.
  */
 const all = { value: "all", label: "All" };
-export const MHCU_DEFAULT_DATE_RANGE = defaultDateRange("2026-01-01", "2026-11-30");
+const today = dayjs().format("YYYY-MM-DD");
+export const MHCU_DEFAULT_DATE_RANGE = defaultDateRange("2026-12-01", today);
 export const mhcuVillageOptions = [
   { value: "all", label: "All villages" },
   ...MHCU_VILLAGE_NAMES.map((name) => ({ value: name, label: name })),
