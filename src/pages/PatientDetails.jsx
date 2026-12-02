@@ -17,7 +17,17 @@ import useDebounce from "../hooks/useDebounce";
 import { useNavigate } from "react-router-dom";
 import { generateFileName, downloadBlob } from "../utils/helper";
 import { formatDate, formatTime } from "../utils/helper";
+import { cookie } from "../utils/cookie";
+import {
+  isConfiguredTenant,
+  getTenantFeatures,
+} from "../config/tenantFeatures";
+
 const PatientDetails = () => {
+  const tenantId = cookie.get("tenantId");
+  const isMhcuTenant = isConfiguredTenant(tenantId);
+  const tenantFeatures = getTenantFeatures(tenantId);
+  const useWideTable = tenantFeatures.enablePatientDetailsWideTable;
   const [exportExcel] = useLazyExportOpdExcelQuery();
   const [depCurrentVal, setDepCurrentVal] = useState();
   const navigate = useNavigate();
@@ -217,105 +227,152 @@ const PatientDetails = () => {
         return acc + (total - paid);
       }, 0);
   };
-  const filtersConfig = [
-    {
-      label: "UHID",
-      name: "external_id",
-      type: "text",
-      suggestionConfig: {
-        minLength: 2,
-        keyField: "external_id",
-        valueField: "external_id",
-        secondaryField: "name",
-      },
+  const uhidFilter = {
+    label: "UHID",
+    name: "external_id",
+    type: "text",
+    suggestionConfig: {
+      minLength: 2,
+      keyField: "external_id",
+      valueField: "external_id",
+      secondaryField: "name",
     },
-    { label: "Name", name: "name", type: "text" },
-   
+  };
 
-    { label: "Mobile", name: "contactNumber", type: "text" },
-    
-  ];
+  const filtersConfig = isMhcuTenant
+    ? [
+        { label: "Mobile Number", name: "contactNumber", type: "text" },
+        { label: "ID Proof", name: "idProof_number", type: "text" },
+        uhidFilter,
+        { label: "Patient Name", name: "name", type: "text" },
+      ]
+    : [
+        uhidFilter,
+        { label: "Name", name: "name", type: "text" },
+        { label: "Mobile", name: "contactNumber", type: "text" },
+        { label: "ID Proof", name: "idProof_number", type: "text" },
+      ];
 
   const truncateText = (text, maxLength = 30) => {
     if (!text) return "-";
 
     return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text;
   };
-  const columns = [
-    {
-      name: "S.No",
-      title: "Serial Number",
-      selector: (row, i) => (page - 1) * limit + i + 1,
-      width: "70px",
-    },
-    
-    {
-      name: "Bill No",
-      title: "Bill Number",
-      selector: (row) => safeString(row?.bill_no, "-"),
-      sortable: true,
-      width: "100px",
-    },
-   
-    {
-      name: "UHID",
-      title: "Unique Health ID",
-      selector: (row) => safeString(row?.uhid, "-"),
-      width: "150px",
-      sortable: true,
-    },
-    {
-      name: "Name",
-      title: "Patient Name",
-      selector: (row) => safeString(row?.patient_name, "-"),
-      sortable: true,
-      width: "150px",
-    },
-    {
-      name: "Age",
-      title: "Patient Age",
-      selector: (row) =>
-        `${row?.iage ?? 0}y ${row?.imonth ?? 0}m ${row?.idays ?? 0}d`,
-      sortable: true,
-      width: "150px",
-    },
-   
-    {
-      name: "Ph",
-      title: "Mobile Number",
-      selector: (row) => safeString(row?.contactNumber, "-"),
-      width: "100px",
-    },
-   
-    {
-      name: "Service",
-      title: "Service Name",
-     
-      selector: (row) =>
-        truncateText(
+  /** Equal grow so columns share width evenly (with fillWidth on CommonList). */
+  const evenGrow = 1;
+
+  const colBillNo = {
+    name: "Bill No",
+    title: "Bill Number",
+    selector: (row) => safeString(row?.bill_no, "-"),
+    sortable: true,
+    center: true,
+    minWidth: "72px",
+    grow: evenGrow,
+  };
+
+  const colUhid = {
+    name: "UHID",
+    title: "Unique Health ID",
+    selector: (row) => safeString(row?.uhid, "-"),
+    sortable: true,
+    minWidth: "72px",
+    grow: evenGrow,
+  };
+
+  const colName = {
+    name: "Name",
+    title: "Patient Name",
+    selector: (row) => safeString(row?.patient_name, "-"),
+    sortable: true,
+    minWidth: "72px",
+    grow: evenGrow,
+  };
+
+  const colAge = {
+    name: "Age",
+    title: "Patient Age",
+    selector: (row) =>
+      `${row?.iage ?? 0}y ${row?.imonth ?? 0}m ${row?.idays ?? 0}d`,
+    sortable: true,
+    center: true,
+    minWidth: "72px",
+    grow: evenGrow,
+  };
+
+  const colMobile = {
+    name: "Ph",
+    title: "Mobile Number",
+    selector: (row) => safeString(row?.contactNumber, "-"),
+    center: true,
+    minWidth: "72px",
+    grow: evenGrow,
+  };
+
+  const colService = {
+    name: "Service",
+    title: "Service Name",
+    cell: (row) => (
+      <span className="block text-left w-full leading-snug break-words">
+        {truncateText(
           (row?.opd_billing_data || [])
             .map((item) => item?.ServiceName)
             .filter(Boolean)
             .join(", "),
-          30,
-        ),
-      width: "220px",
-      
-    },
+          isMhcuTenant ? 48 : 36,
+        )}
+      </span>
+    ),
+    minWidth: "72px",
+    grow: evenGrow,
+    wrap: true,
+  };
 
+  const colBillDate = {
+    name: "Bill.Date",
+    title: "Bill Date",
+    center: true,
+    minWidth: "72px",
+    grow: evenGrow,
+    cell: (row) => (
+      <div className="flex flex-col items-center justify-center text-xs w-full text-center">
+        <span className="font-medium text-slate-700 whitespace-nowrap">
+          {formatDate(row.AddedDate)}
+        </span>
+      </div>
+    ),
+  };
 
-    {
-      name: "Bill.Date",
-      width: "140px",
-      cell: (row) => (
-        <div className="flex flex-col text-xs">
-          <span className="font-medium text-slate-700">
-            {formatDate(row.AddedDate)}
-          </span>
-        </div>
-      ),
-    },
-  ];
+  const colSerial = {
+    name: "S.No",
+    title: "Serial Number",
+    selector: (row, i) => (page - 1) * limit + i + 1,
+    center: true,
+    width: "52px",
+    minWidth: "52px",
+  };
+
+  const columns = isMhcuTenant
+    ? [
+        colSerial,
+        colBillNo,
+        colMobile,
+        colUhid,
+        colName,
+        colAge,
+        colService,
+        colBillDate,
+      ]
+    : [
+        colSerial,
+        colBillNo,
+        colUhid,
+        colName,
+        colAge,
+        colMobile,
+        colService,
+        colBillDate,
+      ];
 
   const handlePrint = useReactToPrint({
     contentRef: printRef,
@@ -387,6 +444,8 @@ const PatientDetails = () => {
           setLimit(newLimit);
           setPage(1);
         }}
+        fillWidth={useWideTable}
+        responsive={!useWideTable}
         enableActions
         isLoading={isLoading}
         actionButtons={["edit", "delete", "print", "printCS"]}

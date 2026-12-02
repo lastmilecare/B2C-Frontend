@@ -78,6 +78,7 @@ export const api = createApi({
         endDate,
         external_id,
         idProof_number,
+        localAddress,
       } = {}) => ({
         url: "/patient",
         method: "get",
@@ -92,6 +93,7 @@ export const api = createApi({
           endDate,
           external_id,
           idProof_number,
+          localAddress,
         },
       }),
       providesTags: ["Patient"],
@@ -365,16 +367,28 @@ export const api = createApi({
     }),
 
     getMediceneList: build.query({
-      query: ({ searchTerm, code, itemtypeid } = {}) => ({
+      query: ({
+        searchTerm,
+        search,
+        code,
+        itemtypeid,
+        page = 1,
+        limit = 20,
+        isActive = true,
+        sortBy = "descriptions",
+        sortOrder = "ASC",
+      } = {}) => ({
         url: "/medicine-inventory",
         method: "GET",
         params: {
-          search: searchTerm,
+          search: searchTerm ?? search,
           code,
           itemTypeId: itemtypeid,
-          isActive: true,
-          sortBy: "descriptions",
-          sortOrder: "ASC",
+          page,
+          limit,
+          isActive,
+          sortBy,
+          sortOrder,
         },
       }),
     }),
@@ -411,6 +425,46 @@ export const api = createApi({
       }),
       providesTags: ["Prescription"],
     }),
+    getVisitVitals: build.query({
+      query: ({ picasoId, excludeBillNo } = {}) => ({
+        url: "/picasoid-prescription/visit-vitals",
+        method: "GET",
+        params: {
+          picasoId,
+          ...(excludeBillNo ? { excludeBillNo } : {}),
+        },
+      }),
+      transformResponse: (response) => {
+        // Support both raw and { data: {...} } envelopes
+        const payload = response?.data?.previous !== undefined || response?.data?.current !== undefined
+          ? response.data
+          : response;
+        return {
+          previous: payload?.previous ?? null,
+          current: payload?.current ?? null,
+          isFirstVisit: payload?.isFirstVisit ?? false,
+          sameDayRevisit: payload?.sameDayRevisit ?? false,
+        };
+      },
+      providesTags: ["Prescription"],
+    }),
+    getAdminAnalysis: build.query({
+      query: (params = {}) => ({
+        url: "/picasoid-prescription/admin-analysis",
+        method: "GET",
+        params,
+      }),
+      providesTags: ["Prescription"],
+    }),
+    exportAdminAnalysisExcel: build.query({
+      query: (params = {}) => ({
+        url: "/picasoid-prescription/admin-analysis/export",
+        method: "GET",
+        params,
+        responseType: "blob",
+      }),
+      keepUnusedDataFor: 0,
+    }),
     createPrescription: build.mutation({
       query: (PrescriptionData) => ({
         url: "/picasoid-prescription/create",
@@ -426,6 +480,21 @@ export const api = createApi({
         data: body,
       }),
       invalidatesTags: ["Prescription"],
+    }),
+    bookTeleConsultation: build.mutation({
+      query: (body) => ({
+        url: "/picasoid-prescription/book-tele-consultation",
+        method: "POST",
+        data: body,
+      }),
+      invalidatesTags: ["Prescription"],
+    }),
+    generateDailyToken: build.mutation({
+      query: (body) => ({
+        url: "/daily-video/generate-token",
+        method: "POST",
+        data: body,
+      }),
     }),
     togglePrescriptionStatus: build.mutation({
       query: (id) => ({
@@ -2640,6 +2709,130 @@ export const api = createApi({
       }),
       providesTags: ["DashboardPatientFeedback"],
     }),
+    exportPatientExcel: build.query({
+      query: (filters = {}) => ({
+        url: "/patient/patient-export",
+        method: "GET",
+        params: filters,
+        responseType: "blob",
+      }),
+      // transformResponse: (response) => response,
+      keepUnusedDataFor: 0,
+    }),
+    getMhcuProgramOverview: build.query({
+      query: ({
+        village = "all",
+        patientType = "all",
+        gender = "all",
+        from,
+        to,
+      } = {}) => ({
+        url: "/dashboard/mhcu/program-overview",
+        method: "GET",
+        params: { village, patientType, gender, from, to },
+      }),
+      providesTags: ["DashboardMhcuProgramOverview"],
+    }),
+    getMhcuPatientsScreening: build.query({
+      query: ({
+        village = "all",
+        patientType = "all",
+        gender = "all",
+        from,
+        to,
+      } = {}) => ({
+        url: "/dashboard/mhcu/patients-screening",
+        method: "GET",
+        params: { village, patientType, gender, from, to },
+      }),
+      providesTags: ["DashboardMhcuPatientsScreening"],
+    }),
+    getMhcuRiskZones: build.query({
+      query: ({
+        village = "all",
+        patientType = "all",
+        gender = "all",
+        from,
+        to,
+      } = {}) => ({
+        url: "/dashboard/mhcu/risk-zones",
+        method: "GET",
+        params: { village, patientType, gender, from, to },
+      }),
+      providesTags: ["DashboardMhcuRiskZones"],
+    }),
+    getMhcuDiseaseChronic: build.query({
+      query: ({
+        village = "all",
+        patientType = "all",
+        gender = "all",
+        diagnosis = "all",
+        from,
+        to,
+      } = {}) => ({
+        url: "/dashboard/mhcu/disease-chronic",
+        method: "GET",
+        params: { village, patientType, gender, diagnosis, from, to },
+      }),
+      providesTags: ["DashboardMhcuDiseaseChronic"],
+    }),
+    getMhcuHomeCare: build.query({
+      query: ({
+        village = "all",
+        patientType = "all",
+        gender = "all",
+        from,
+        to,
+      } = {}) => ({
+        url: "/dashboard/mhcu/home-care",
+        method: "GET",
+        params: { village, patientType, gender, from, to },
+      }),
+      providesTags: ["DashboardMhcuHomeCare"],
+    }),
+    getMhcuVillageScorecard: build.query({
+      query: ({
+        village = "all",
+        patientType = "all",
+        gender = "all",
+        from,
+        to,
+      } = {}) => ({
+        url: "/dashboard/mhcu/village-scorecard",
+        method: "GET",
+        params: { village, patientType, gender, from, to },
+      }),
+      providesTags: ["DashboardMhcuVillageScorecard"],
+    }),
+    getMhcuPatientFeedback: build.query({
+      query: ({
+        village = "all",
+        patientType = "all",
+        gender = "all",
+        from,
+        to,
+      } = {}) => ({
+        url: "/dashboard/mhcu/patient-feedback",
+        method: "GET",
+        params: { village, patientType, gender, from, to },
+      }),
+      providesTags: ["DashboardMhcuPatientFeedback"],
+    }),
+    getMhcuConcernCases: build.query({
+      query: ({
+        village = "all",
+        patientType = "all",
+        gender = "all",
+        concernLevel = "all",
+        from,
+        to,
+      } = {}) => ({
+        url: "/dashboard/mhcu/concern-cases",
+        method: "GET",
+        params: { village, patientType, gender, concernLevel, from, to },
+      }),
+      providesTags: ["DashboardMhcuConcernCases"],
+    }),
   }),
 });
 
@@ -2677,8 +2870,13 @@ export const {
   useGetMedicineSalesQuery,
   useGetMediceneListQuery,
   useGetPrescriptionsListQuery,
+  useGetVisitVitalsQuery,
+  useGetAdminAnalysisQuery,
+  useLazyExportAdminAnalysisExcelQuery,
   useCreatePrescriptionMutation,
   useUpdatePrescriptionMutation,
+  useBookTeleConsultationMutation,
+  useGenerateDailyTokenMutation,
   useTogglePrescriptionStatusMutation,
   useLazyExportOpdExcelQuery,
   useCreateMedicineStockMutation,
@@ -2912,4 +3110,13 @@ export const {
   useGetThirdPartyQuery,
   useGetThirdPartyCategoryQuery,
   useGetPatientFeedbackQuery,
+  useLazyExportPatientExcelQuery,
+  useGetMhcuProgramOverviewQuery,
+  useGetMhcuPatientsScreeningQuery,
+  useGetMhcuRiskZonesQuery,
+  useGetMhcuDiseaseChronicQuery,
+  useGetMhcuHomeCareQuery,
+  useGetMhcuVillageScorecardQuery,
+  useGetMhcuPatientFeedbackQuery,
+  useGetMhcuConcernCasesQuery,
 } = api;

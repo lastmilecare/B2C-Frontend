@@ -10,8 +10,16 @@ import {
   useGetThirdPartyQuery,
   useGetThirdPartyCategoryQuery,
   useGetPatientFeedbackQuery,
+  useGetMhcuProgramOverviewQuery,
+  useGetMhcuPatientsScreeningQuery,
+  useGetMhcuRiskZonesQuery,
+  useGetMhcuDiseaseChronicQuery,
+  useGetMhcuHomeCareQuery,
+  useGetMhcuVillageScorecardQuery,
+  useGetMhcuPatientFeedbackQuery,
+  useGetMhcuConcernCasesQuery,
 } from "../redux/apiSlice";
-
+import { mhcuApiFiltersReady, mhcuStandardQueryParams } from "./mhcu-filters";
 import { resolveApiTabMode, usesPatientComplaintsApi } from "./apiTabRouting";
 const API_ENABLED = Boolean(import.meta.env.VITE_API_BASE_URL?.trim());
 function campDateQuery(filters) {
@@ -84,6 +92,20 @@ function buildQueryArg(tenantSlug, tabId, filters) {
   //   };
   // }
 
+  if (
+    (tenantSlug === "mhcu-adani" &&
+      (tabId === "overview" ||
+        tabId === "patients" ||
+        tabId === "risk-zones" ||
+        tabId === "disease")) ||
+    tabId === "home-care" ||
+    tabId === "village-scorecard" ||
+    tabId === "feedback" ||
+    tabId === "concern"
+  ) {
+    return mhcuStandardQueryParams(filters, tabId);
+  }
+
   return {
     gender: filters.gender ?? "all",
     patientType: filters.patientType ?? "all",
@@ -128,6 +150,42 @@ export function useDashboardView(tenantSlug, tabId, filters, bundle) {
   const patientFeedback = useGetPatientFeedbackQuery(queryArg, {
     skip: mode !== "patientFeedback",
   });
+  const mhcuApiReady =
+    (mode === "mhcuProgramOverview" ||
+      mode === "mhcuPatientsScreening" ||
+      mode === "mhcuRiskZones" ||
+      mode === "mhcuDiseaseChronic" ||
+      mode === "mhcuHomeCare" ||
+      mode === "mhcuVillageScorecard" ||
+      mode === "mhcuPatientFeedback" ||
+      mode === "mhcuConcernCases") &&
+    mhcuApiFiltersReady(filters);
+
+  const mhcuProgramOverview = useGetMhcuProgramOverviewQuery(queryArg, {
+    skip: mode !== "mhcuProgramOverview" || !mhcuApiReady,
+  });
+
+  const mhcuPatientsScreening = useGetMhcuPatientsScreeningQuery(queryArg, {
+    skip: mode !== "mhcuPatientsScreening" || !mhcuApiReady,
+  });
+  const mhcuRiskZones = useGetMhcuRiskZonesQuery(queryArg, {
+    skip: mode !== "mhcuRiskZones" || !mhcuApiReady,
+  });
+  const mhcuDiseaseChronic = useGetMhcuDiseaseChronicQuery(queryArg, {
+    skip: mode !== "mhcuDiseaseChronic" || !mhcuApiReady,
+  });
+  const mhcuHomeCare = useGetMhcuHomeCareQuery(queryArg, {
+    skip: mode !== "mhcuHomeCare" || !mhcuApiReady,
+  });
+  const mhcuVillageScorecard = useGetMhcuVillageScorecardQuery(queryArg, {
+    skip: mode !== "mhcuVillageScorecard" || !mhcuApiReady,
+  });
+  const mhcuPatientFeedback = useGetMhcuPatientFeedbackQuery(queryArg, {
+    skip: mode !== "mhcuPatientFeedback" || !mhcuApiReady,
+  });
+  const mhcuConcernCases = useGetMhcuConcernCasesQuery(queryArg, {
+    skip: mode !== "mhcuConcernCases" || !mhcuApiReady,
+  });
   const active =
     mode === "patientProfile"
       ? patientProfile
@@ -147,7 +205,23 @@ export function useDashboardView(tenantSlug, tabId, filters, bundle) {
                     ? thirdPartyCategory
                     : mode === "patientFeedback"
                       ? patientFeedback
-                      : null;
+                      : mode === "mhcuProgramOverview"
+                        ? mhcuProgramOverview
+                        : mode === "mhcuPatientsScreening"
+                          ? mhcuPatientsScreening
+                          : mode === "mhcuRiskZones"
+                            ? mhcuRiskZones
+                            : mode === "mhcuDiseaseChronic"
+                              ? mhcuDiseaseChronic
+                              : mode === "mhcuHomeCare"
+                                ? mhcuHomeCare
+                                : mode === "mhcuVillageScorecard"
+                                  ? mhcuVillageScorecard
+                                  : mode === "mhcuPatientFeedback"
+                                    ? mhcuPatientFeedback
+                                    : mode === "mhcuConcernCases"
+                                      ? mhcuConcernCases
+                                      : null;
 
   const dummyView = useMemo(() => {
     if (mode) return null;

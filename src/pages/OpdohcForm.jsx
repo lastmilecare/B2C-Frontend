@@ -23,6 +23,7 @@ import {
   useGetPatientDueQuery,
   useGetServiceMastersQuery,
   useGetOpdBillByIdQuery,
+  useGetVisitVitalsQuery,
 } from "../redux/apiSlice";
 import { skipToken } from "@reduxjs/toolkit/query";
 import { healthAlert } from "../utils/healthSwal";
@@ -34,9 +35,24 @@ import { Input, Select, Button, baseInput } from "../components/FormControls";
 import { Picaso_Paymode_Options } from "../utils/constants";
 import { cookie } from "../utils/cookie";
 import { formatDate } from "../utils/helper";
+import { getTenantFeatures } from "../config/tenantFeatures";
+import PreviousVisitHealthSummary from "../components/ohc/PreviousVisitHealthSummary";
+import {
+  TELE_VISIT_TYPE,
+  PHYSICAL_VISIT_TYPE,
+  isTeleVisitType,
+  mergeTeleDoctorsFromApi,
+} from "../utils/teleConsultationDoctors";
+
+const COST_FREE_PAYMODE_ID = "5";
+
 const OpdOhcForm = () => {
   const userId = cookie.get("user_id");
   const tenantId = Number(cookie.get("tenantId"));
+  const tenantFeatures = getTenantFeatures(tenantId);
+  const isConfiguredTenant = tenantFeatures.enableOpdCostFreeBilling;
+  const totalSteps = isConfiguredTenant ? 3 : 4;
+  const confirmStep = isConfiguredTenant ? 3 : 4;
 
   const referralConfig = {
     1: {
@@ -85,7 +101,7 @@ const OpdOhcForm = () => {
       return;
     }
 
-    if (activeStep === 3) {
+    if (activeStep === 3 && !isConfiguredTenant) {
       if (!formik.values.PayMode) {
         formik.setTouched({
           PayMode: true,
@@ -112,10 +128,30 @@ const OpdOhcForm = () => {
         return;
       }
     }
+
+    // Tenant 21: Services → Confirm (skip Billing)
+    if (isConfiguredTenant && activeStep === 2) {
+      formik.setFieldValue("PayMode", COST_FREE_PAYMODE_ID);
+      formik.setFieldValue("TotalAmount", 0);
+      formik.setFieldValue("PaidAmount", 0);
+      formik.setFieldValue("DueAmount", 0);
+      formik.setFieldValue("CashAmount", 0);
+      formik.setFieldValue("CardAmount", 0);
+      formik.setFieldValue("AdjustWithBalance", true);
+      setActiveStep(confirmStep);
+      return;
+    }
+
     setActiveStep((prev) => prev + 1);
   };
 
-  const prevStep = () => setActiveStep((prev) => prev - 1);
+  const prevStep = () => {
+    if (isConfiguredTenant && activeStep === confirmStep) {
+      setActiveStep(2);
+      return;
+    }
+    setActiveStep((prev) => prev - 1);
+  };
   const [isPaidManuallyEdited, setIsPaidManuallyEdited] = useState(false);
   const [selectedServices, setSelectedServices] = useState([]);
   const [uhidSearch, setUhidSearch] = useState("");
@@ -124,6 +160,13 @@ const OpdOhcForm = () => {
   const [suggestionsList, setSuggestionsList] = useState([]);
   const { data: doctors, isLoading: doctorsComboLoading } =
     useGetComboQuery("doctor");
+  const { data: teleDoctorApiRows = [] } = useGetComboQuery(
+    tenantFeatures.enableTeleConsultation ? "tele-doctor" : skipToken,
+  );
+  const teleDoctors = React.useMemo(
+    () => mergeTeleDoctorsFromApi(teleDoctorApiRows),
+    [teleDoctorApiRows],
+  );
 
   const { data: department, isLoading: departmentComboLoading } =
     useGetComboQuery("department");
@@ -200,6 +243,32 @@ const OpdOhcForm = () => {
     skip: !selectedUhid || selectedUhid.trim() === "",
   });
 
+  const visitUhid = String(
+    selectedUhid ||
+      editData?.uhid ||
+      editData?.PicasoNo ||
+      editData?.picasoId ||
+      "",
+  ).trim();
+
+  const {
+    data: visitVitalsData,
+    isFetching: visitVitalsFetching,
+    isSuccess: visitVitalsSuccess,
+  } = useGetVisitVitalsQuery(
+    {
+      picasoId: visitUhid,
+      excludeBillNo: billNo || undefined,
+    },
+    {
+      skip:
+        !tenantFeatures.enablePreviousVisitSummary ||
+        !visitUhid ||
+        String(visitUhid).trim() === "",
+      refetchOnMountOrArgChange: true,
+    },
+  );
+
   useEffect(() => {
     if (!previousFetchDue?.data) return;
 
@@ -208,6 +277,39 @@ const OpdOhcForm = () => {
       Number(previousFetchDue.data.PreviousDue || 0),
     );
   }, [previousFetchDue.data]);
+
+  // Sync Last Visit Date from last prescription vitals (Visit Health Summary source)
+  useEffect(() => {
+    if (!tenantFeatures.enablePreviousVisitSummary) return;
+    if (!visitUhid) return;
+    if (visitVitalsFetching) return;
+
+    const prevDate = visitVitalsData?.previous?.visitDate;
+    const currDate = visitVitalsData?.current?.visitDate;
+    if (prevDate) {
+      formik.setFieldValue("lastVisitDate", formatDate(prevDate));
+      formik.setFieldValue(
+        "LastVisitDate",
+        new Date(prevDate).toISOString().split("T")[0],
+      );
+    } else if (currDate) {
+      formik.setFieldValue("lastVisitDate", formatDate(currDate));
+      formik.setFieldValue(
+        "LastVisitDate",
+        new Date(currDate).toISOString().split("T")[0],
+      );
+    } else if (visitVitalsSuccess) {
+      // First OPD / no prescription vitals yet — still show summary as first visit
+      formik.setFieldValue("lastVisitDate", "First visit");
+      formik.setFieldValue("LastVisitDate", "");
+    }
+  }, [
+    tenantFeatures.enablePreviousVisitSummary,
+    visitUhid,
+    visitVitalsData,
+    visitVitalsFetching,
+    visitVitalsSuccess,
+  ]);
 
   useEffect(() => {
     if (selectedUhid) return;
@@ -224,11 +326,26 @@ const OpdOhcForm = () => {
   }, [suggestions, selectedUhid, uhidSearch]);
   const { data: allServices = [] } = useGetServiceMastersQuery("");
   useEffect(() => {
-    if (editData && department && doctors && paymode) {
-      setUhidSearch(editData.uhid || "");
+    if (!editData || !department || !paymode) return;
+    const editingTele = isTeleVisitType(
+      editData.Visitype || editData.visitype || editData.VisitType,
+    );
+    if (
+      editingTele &&
+      tenantFeatures.enableTeleConsultation &&
+      !teleDoctors.length
+    ) {
+      return;
+    }
+    if (!editingTele && !doctors) return;
+
+    if (editData && department && paymode) {
+      const editUhid =
+        editData.uhid || editData.PicasoNo || editData.picasoId || "";
+      setUhidSearch(editUhid);
       // setIsPaidManuallyEdited(true);
-      setSelectedUhid(editData.uhid || "");
-      populatedUhidRef.current = editData.uhid || "";
+      setSelectedUhid(editUhid);
+      populatedUhidRef.current = editUhid;
       const deptObj = department.find(
         (d) =>
           Number(d.id) === Number(editData.DepartmentID) ||
@@ -250,10 +367,22 @@ const OpdOhcForm = () => {
 
       const departmentId = Number(deptObj?.id || editData.DepartmentID);
       const selectedDoctorId = Number(editData.DoctorId);
+      const teleEdit = isTeleVisitType(
+        editData.Visitype || editData.visitype || editData.VisitType,
+      );
 
       let doctorObj = null;
 
-      if (departmentId === 9) {
+      if (teleEdit && tenantFeatures.enableTeleConsultation) {
+        const teleDoc = teleDoctors.find(
+          (d) =>
+            Number(d.id) === selectedDoctorId ||
+            Number(d.userId) === selectedDoctorId,
+        );
+        if (teleDoc?.id) {
+          doctorObj = { id: teleDoc.id, name: teleDoc.name };
+        }
+      } else if (departmentId === 9) {
         doctorObj = doctors?.find(
           (d) =>
             Number(d.id) === selectedDoctorId ||
@@ -305,6 +434,11 @@ const OpdOhcForm = () => {
         Age: editData.age || "",
         Department: deptObj ? deptObj.id : 0,
         Doctor: doctorObj?.id || editData.DoctorId || "",
+        consultationMode: isTeleVisitType(
+          editData.Visitype || editData.visitype || editData.VisitType,
+        )
+          ? "tele"
+          : "physical",
         ReferBy:
           editData.ReferTo !== undefined && editData.ReferTo !== null
             ? String(editData.ReferTo)
@@ -342,7 +476,17 @@ const OpdOhcForm = () => {
         setSelectedServices(mapped);
       }
     }
-  }, [editData, department, doctors, nursing, lab, paymode, allServices]);
+  }, [
+    editData,
+    department,
+    doctors,
+    nursing,
+    lab,
+    paymode,
+    allServices,
+    teleDoctors,
+    tenantFeatures.enableTeleConsultation,
+  ]);
   const [depCurrentId, setDepCurrentId] = useState(0);
   const parseDOB = (raw) => {
     if (!raw) return "";
@@ -367,11 +511,21 @@ const OpdOhcForm = () => {
     const addedBy = editData
       ? editData.added_by_id ?? editData.AddedBy ?? opdBillData?.AddedBy ?? userId
       : userId;
-    const finalAmount = selectedServices.reduce(
+    const calculatedAmount = selectedServices.reduce(
       (sum, s) =>
         sum + (s.ServiceAmount || s.price) * (s.Qty || s.quantity || 1),
       0,
     );
+    // Tenant 21: cost-free OPD — persist zero amounts + Cost Free pay mode
+    const finalAmount = isConfiguredTenant ? 0 : calculatedAmount;
+    const payMode = isConfiguredTenant
+      ? Number(COST_FREE_PAYMODE_ID)
+      : Number(values.PayMode);
+    const paidAmount = isConfiguredTenant ? 0 : Number(values.PaidAmount || 0);
+    const cashAmount = isConfiguredTenant ? 0 : Number(values.CashAmount || 0);
+    const cardAmount = isConfiguredTenant ? 0 : Number(values.CardAmount || 0);
+    const dueAmount = isConfiguredTenant ? 0 : Number(values.DueAmount || 0);
+
     const chiefComplaintStr =
       Array.isArray(values.ChiefComplaint) && values.ChiefComplaint.length > 0
         ? values.ChiefComplaint.map((e) => e.name).join(", ")
@@ -386,11 +540,11 @@ const OpdOhcForm = () => {
       Mobile: values.Mobile,
       ServiceTypeID: selectedServices[0]?.ServiceTypeID || 1,
       PatientType: values.FinCategory == "BPL" ? 2 : 1,
-      PaidAmount: Number(values.PaidAmount || 0),
-      CashAmount: Number(values.CashAmount || 0),
-      CardAmount: Number(values.CardAmount || 0),
-      PayMode: Number(values.PayMode),
-      DueAmount: Number(values.DueAmount || 0),
+      PaidAmount: paidAmount,
+      CashAmount: cashAmount,
+      CardAmount: cardAmount,
+      PayMode: payMode,
+      DueAmount: dueAmount,
       AddedBy: addedBy,
       DepartmentID: values.Department,
       ConsultantDoctorID: Number(values.Doctor),
@@ -402,18 +556,28 @@ const OpdOhcForm = () => {
       ReferTo: values.ReferBy ? Number(values.ReferBy) : null,
       IsActive: true,
       complaint: chiefComplaintStr,
+      ...(tenantFeatures.enableTeleConsultation
+        ? {
+            Visitype:
+              values.consultationMode === "tele"
+                ? TELE_VISIT_TYPE
+                : PHYSICAL_VISIT_TYPE,
+          }
+        : {}),
     };
 
     const details = selectedServices.map((s) => ({
       ServiceTypeID: s.ServiceTypeID || 1,
       ServiceID: Number(s.id),
       ServiceName: s.name,
-      ServiceAmount: Number(s.price),
+      ServiceAmount: isConfiguredTenant ? 0 : Number(s.price),
       Qty: Number(s.quantity || 1),
       HospitalID: Number(s.HospitalID),
       FinancialYearID: currentYear,
       PatientID: pData.PatientID || pData.id,
-      NetServiceAmount: Number(s.quantity * s.price),
+      NetServiceAmount: isConfiguredTenant
+        ? 0
+        : Number(s.quantity * s.price),
       PicasoNo: values.UHID || pData.external_id,
       HospitalCharge: 0,
       DoctorCharge: 0,
@@ -441,10 +605,12 @@ const OpdOhcForm = () => {
       DOB: "",
       Department: 0,
       Doctor: 0,
+      consultationMode: "physical",
       FinCategory: "",
       ReferBy: "",
       // VisitType: "",
       LastVisitDate: "",
+      lastVisitDate: "",
       Quantity: 1,
       ServiceName: "",
       PreviousDue: 0,
@@ -472,11 +638,16 @@ const OpdOhcForm = () => {
       Doctor: Yup.number()
         .min(1, "Consulting doctor is required")
         .required("Consulting doctor is required"),
-      PayMode: Yup.string().required("Payment Mode is required"),
+      PayMode: isConfiguredTenant
+        ? Yup.string()
+        : Yup.string().required("Payment Mode is required"),
     }),
 
     onSubmit: async (values) => {
-      if (!values.PayMode || values.PayMode === "") {
+      if (
+        !isConfiguredTenant &&
+        (!values.PayMode || values.PayMode === "")
+      ) {
         healthAlert({
           title: "Payment Mode Required",
           text: "Please select a Payment Mode before saving the bill.",
@@ -486,7 +657,19 @@ const OpdOhcForm = () => {
         return;
       }
       try {
-        const payload = buildPayload(values);
+        const submitValues = isConfiguredTenant
+          ? {
+              ...values,
+              PayMode: COST_FREE_PAYMODE_ID,
+              TotalAmount: 0,
+              PaidAmount: 0,
+              DueAmount: 0,
+              CashAmount: 0,
+              CardAmount: 0,
+              AdjustWithBalance: true,
+            }
+          : values;
+        const payload = buildPayload(submitValues);
         if (!payload) {
           healthAlert({
             title: "OPD Billing",
@@ -534,6 +717,18 @@ const OpdOhcForm = () => {
     }
   }, [formik.errors]);
 
+  // Tenant 21: default to Cost Free / zero amounts
+  useEffect(() => {
+    if (!isConfiguredTenant) return;
+    formik.setFieldValue("PayMode", COST_FREE_PAYMODE_ID);
+    formik.setFieldValue("TotalAmount", 0);
+    formik.setFieldValue("PaidAmount", 0);
+    formik.setFieldValue("DueAmount", 0);
+    formik.setFieldValue("CashAmount", 0);
+    formik.setFieldValue("CardAmount", 0);
+    formik.setFieldValue("AdjustWithBalance", true);
+  }, [isConfiguredTenant]);
+
   useEffect(() => {
     if (editData) return;
     if (!patientData) return;
@@ -550,7 +745,10 @@ const OpdOhcForm = () => {
         ? new Date(patientData.createdAt).toISOString().split("T")[0]
         : "",
       PreviousDue: previousFetchDue?.data?.PreviousDue || 0,
-      lastVisitDate: formatDate(patientData?.lastVisitDate) || "N/A",
+      // Placeholder until visit-vitals effect sets real previous prescription date
+      lastVisitDate: patientData?.lastVisitDate
+        ? formatDate(patientData.lastVisitDate)
+        : "…",
     };
 
     if (patientData.dateOfBirthOrAge) {
@@ -635,7 +833,7 @@ const OpdOhcForm = () => {
           </h1>
 
           <div className="flex gap-2">
-            {[1, 2, 3, 4].map((s) => (
+            {Array.from({ length: totalSteps }, (_, i) => i + 1).map((s) => (
               <div
                 key={s}
                 className={`h-2 w-12 rounded-full ${
@@ -650,8 +848,14 @@ const OpdOhcForm = () => {
             {[
               { id: 1, label: "Patient", icon: UserIcon },
               { id: 2, label: "Services", icon: ClipboardDocumentIcon },
-              { id: 3, label: "Billing", icon: CreditCardIcon },
-              { id: 4, label: "Confirm", icon: DocumentCheckIcon },
+              ...(!isConfiguredTenant
+                ? [{ id: 3, label: "Billing", icon: CreditCardIcon }]
+                : []),
+              {
+                id: confirmStep,
+                label: "Confirm",
+                icon: DocumentCheckIcon,
+              },
             ].map((step) => (
               <button
                 key={step.id}
@@ -705,6 +909,8 @@ const OpdOhcForm = () => {
                           setSelectedUhid("");
 
                           formik.setFieldValue("UHID", "");
+                          formik.setFieldValue("lastVisitDate", "");
+                          formik.setFieldValue("LastVisitDate", "");
                           setSuggestionsList([]);
 
                           populatedUhidRef.current = "";
@@ -817,38 +1023,80 @@ const OpdOhcForm = () => {
                         </option>
                       ))}
                     </Select>
+                    {tenantFeatures.enableTeleConsultation && (
+                      <Select
+                        label={
+                          <span>
+                            Consultation Type{" "}
+                            <span className="text-red-500">*</span>
+                          </span>
+                        }
+                        name="consultationMode"
+                        value={formik.values.consultationMode || "physical"}
+                        onChange={(e) => {
+                          const mode = e.target.value;
+                          formik.setFieldValue("consultationMode", mode);
+                          formik.setFieldValue("Doctor", "");
+                        }}
+                        onBlur={formik.handleBlur}
+                      >
+                        <option value="physical">Physical</option>
+                        <option value="tele">Tele Consultation</option>
+                      </Select>
+                    )}
+
                     <Select
                       {...formik.getFieldProps("Doctor")}
                       label={
                         <span>
-                          {depCurrentId === 9
-                            ? "Consulting Doctor"
-                            : depCurrentId === 3
-                              ? "Nursing"
-                              : depCurrentId === 6
-                                ? "Lab"
-                                : depCurrentId === 13
-                                  ? "Radiology"
-                                  : "Doctor"}
+                          {formik.values.consultationMode === "tele" &&
+                          tenantFeatures.enableTeleConsultation
+                            ? "Tele Consultation Doctor"
+                            : depCurrentId === 9
+                              ? "Consulting Doctor"
+                              : depCurrentId === 3
+                                ? "Nursing"
+                                : depCurrentId === 6
+                                  ? "Lab"
+                                  : depCurrentId === 13
+                                    ? "Radiology"
+                                    : "Doctor"}
                           <span className="text-red-500"> *</span>
                         </span>
                       }
                       error={formik.touched.Doctor && formik.errors.Doctor}
                     >
                       <option value="">
-                        {depCurrentId === 9
-                          ? "Consulting Doctor"
-                          : depCurrentId === 3
-                            ? "Select Nursing"
-                            : depCurrentId === 6
-                              ? "Select Lab"
-                              : depCurrentId === 13
-                                ? "Select Radiology"
-                                : "Select"}
+                        {formik.values.consultationMode === "tele" &&
+                        tenantFeatures.enableTeleConsultation
+                          ? "Select tele doctor"
+                          : depCurrentId === 9
+                            ? "Consulting Doctor"
+                            : depCurrentId === 3
+                              ? "Select Nursing"
+                              : depCurrentId === 6
+                                ? "Select Lab"
+                                : depCurrentId === 13
+                                  ? "Select Radiology"
+                                  : "Select"}
                       </option>
 
-                      {/* Department 9 → Doctors */}
-                      {depCurrentId === 9 &&
+                      {/* Tele consultation → fixed MHCU tele doctors */}
+                      {formik.values.consultationMode === "tele" &&
+                      tenantFeatures.enableTeleConsultation
+                        ? teleDoctors.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.name}
+                            </option>
+                          ))
+                        : null}
+
+                      {/* Department 9 → Doctors (physical) */}
+                      {!(
+                        formik.values.consultationMode === "tele" &&
+                        tenantFeatures.enableTeleConsultation
+                      ) &&
+                        depCurrentId === 9 &&
                         doctors?.map((d) => (
                           <option key={d.id} value={d.id}>
                             {d.name || d.doctor_name}
@@ -856,7 +1104,11 @@ const OpdOhcForm = () => {
                         ))}
 
                       {/* Department 3 → Nursing */}
-                      {depCurrentId === 3 &&
+                      {!(
+                        formik.values.consultationMode === "tele" &&
+                        tenantFeatures.enableTeleConsultation
+                      ) &&
+                        depCurrentId === 3 &&
                         nursing?.map((d) => (
                           <option key={d.id} value={d.id}>
                             {d.username}
@@ -864,13 +1116,21 @@ const OpdOhcForm = () => {
                         ))}
 
                       {/* Department 6 → Lab */}
-                      {depCurrentId === 6 &&
+                      {!(
+                        formik.values.consultationMode === "tele" &&
+                        tenantFeatures.enableTeleConsultation
+                      ) &&
+                        depCurrentId === 6 &&
                         lab?.map((d) => (
                           <option key={d.id} value={d.id}>
                             {d.username}
                           </option>
                         ))}
-                      {depCurrentId === 13 &&
+                      {!(
+                        formik.values.consultationMode === "tele" &&
+                        tenantFeatures.enableTeleConsultation
+                      ) &&
+                        depCurrentId === 13 &&
                         radiology?.map((d) => (
                           <option key={d.id} value={d.id}>
                             {d.username}
@@ -933,6 +1193,19 @@ const OpdOhcForm = () => {
                                               readOnly
                                           /> */}
                   </div>
+
+                  {tenantFeatures.enablePreviousVisitSummary &&
+                    tenantFeatures.enableHealthFlags &&
+                    visitUhid &&
+                    (visitVitalsFetching ||
+                      visitVitalsData?.previous ||
+                      visitVitalsData?.current) && (
+                      <PreviousVisitHealthSummary
+                        previous={visitVitalsData?.previous ?? null}
+                        current={visitVitalsData?.current ?? null}
+                        isLoading={visitVitalsFetching && !visitVitalsSuccess}
+                      />
+                    )}
                 </section>
               )}
               {activeStep === 2 && (
@@ -945,6 +1218,15 @@ const OpdOhcForm = () => {
                     payMode={formik.values.PayMode}
                     type={formik.values.FinCategory}
                     setBillingTotals={(total) => {
+                      if (isConfiguredTenant) {
+                        formik.setFieldValue("TotalAmount", 0);
+                        formik.setFieldValue("PaidAmount", 0);
+                        formik.setFieldValue("DueAmount", 0);
+                        formik.setFieldValue("CashAmount", 0);
+                        formik.setFieldValue("CardAmount", 0);
+                        formik.setFieldValue("PayMode", COST_FREE_PAYMODE_ID);
+                        return;
+                      }
                       const amount = Number(total || 0);
                       formik.setFieldValue("TotalAmount", amount);
                       if (!editData && !isPaidManuallyEdited) {
@@ -1011,7 +1293,7 @@ const OpdOhcForm = () => {
                 </section>
               )}
 
-              {activeStep === 3 && (
+              {activeStep === 3 && !isConfiguredTenant && (
                 <section>
                   <h3 className="text-lg font-semibold text-sky-700 mb-3 flex items-center gap-2">
                     <span className="w-1.5 h-6 bg-sky-600 rounded-full"></span>{" "}
@@ -1217,7 +1499,7 @@ const OpdOhcForm = () => {
                   </div>
                 </section>
               )}
-              {activeStep === 4 && (
+              {activeStep === confirmStep && (
                 <>
                   <div className="bg-blue-50 p-6 rounded-xl border border-blue-200 space-y-5">
                     <h3 className="text-lg font-semibold text-sky-600">
@@ -1263,30 +1545,52 @@ const OpdOhcForm = () => {
                           }
                         </p>
 
+                        {tenantFeatures.enableTeleConsultation && (
+                          <p>
+                            <b>Consultation Type:</b>{" "}
+                            {formik.values.consultationMode === "tele"
+                              ? "Tele Consultation"
+                              : "Physical"}
+                          </p>
+                        )}
+
                         <p>
                           <b>
-                            {depCurrentId === 9
-                              ? "Doctor:"
-                              : depCurrentId === 3
-                                ? "Nursing:"
-                                : depCurrentId === 6
-                                  ? "Lab:"
-                                  : "Doctor:"}
+                            {formik.values.consultationMode === "tele" &&
+                            tenantFeatures.enableTeleConsultation
+                              ? "Tele Doctor:"
+                              : depCurrentId === 9
+                                ? "Doctor:"
+                                : depCurrentId === 3
+                                  ? "Nursing:"
+                                  : depCurrentId === 6
+                                    ? "Lab:"
+                                    : "Doctor:"}
                           </b>{" "}
-                          {depCurrentId === 9
-                            ? doctors?.find((d) => d.id == formik.values.Doctor)
-                                ?.name ||
-                              doctors?.find((d) => d.id == formik.values.Doctor)
-                                ?.doctor_name ||
-                              "-"
-                            : depCurrentId === 3
-                              ? nursing?.find(
+                          {formik.values.consultationMode === "tele" &&
+                          tenantFeatures.enableTeleConsultation
+                            ? teleDoctors.find(
+                                (d) =>
+                                  Number(d.id) === Number(formik.values.Doctor) ||
+                                  Number(d.userId) === Number(formik.values.Doctor),
+                              )?.name || "-"
+                            : depCurrentId === 9
+                              ? doctors?.find(
                                   (d) => d.id == formik.values.Doctor,
-                                )?.username || "-"
-                              : depCurrentId === 6
-                                ? lab?.find((d) => d.id == formik.values.Doctor)
-                                    ?.username || "-"
-                                : "-"}
+                                )?.name ||
+                                doctors?.find(
+                                  (d) => d.id == formik.values.Doctor,
+                                )?.doctor_name ||
+                                "-"
+                              : depCurrentId === 3
+                                ? nursing?.find(
+                                    (d) => d.id == formik.values.Doctor,
+                                  )?.username || "-"
+                                : depCurrentId === 6
+                                  ? lab?.find(
+                                      (d) => d.id == formik.values.Doctor,
+                                    )?.username || "-"
+                                  : "-"}
                         </p>
 
                         <p>
@@ -1355,13 +1659,16 @@ const OpdOhcForm = () => {
                                   </td>
 
                                   <td className="px-3 py-2 text-right">
-                                    Rs.{service.price}
+                                    Rs.
+                                    {isConfiguredTenant ? 0 : service.price}
                                   </td>
 
                                   <td className="px-3 py-2 text-right font-medium">
                                     Rs.
-                                    {(service.price || 0) *
-                                      (service.quantity || 1)}
+                                    {isConfiguredTenant
+                                      ? 0
+                                      : (service.price || 0) *
+                                        (service.quantity || 1)}
                                   </td>
                                 </tr>
                               ))}
@@ -1380,46 +1687,63 @@ const OpdOhcForm = () => {
                         Billing Details
                       </h4>
 
-                      <div className="grid md:grid-cols-2 gap-3 text-sm">
-                        <p>
-                          <b>Total Amount:</b> Rs.
-                          {formik.values.TotalAmount}
-                        </p>
+                      {isConfiguredTenant ? (
+                        <div className="grid md:grid-cols-2 gap-3 text-sm">
+                          <p>
+                            <b>Payment Mode:</b> Cost Free
+                          </p>
+                          <p>
+                            <b>Total Amount:</b> Rs.0
+                          </p>
+                          <p>
+                            <b>Paid Amount:</b> Rs.0
+                          </p>
+                          <p>
+                            <b>Due Amount:</b> Rs.0
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="grid md:grid-cols-2 gap-3 text-sm">
+                          <p>
+                            <b>Total Amount:</b> Rs.
+                            {formik.values.TotalAmount}
+                          </p>
 
-                        <p>
-                          <b>Paid Amount:</b> Rs.
-                          {formik.values.PaidAmount}
-                        </p>
+                          <p>
+                            <b>Paid Amount:</b> Rs.
+                            {formik.values.PaidAmount}
+                          </p>
 
-                        <p>
-                          <b>Due Amount:</b> Rs.
-                          {formik.values.DueAmount}
-                        </p>
+                          <p>
+                            <b>Due Amount:</b> Rs.
+                            {formik.values.DueAmount}
+                          </p>
 
-                        <p>
-                          <b>Cash Amount:</b> Rs.
-                          {formik.values.CashAmount}
-                        </p>
+                          <p>
+                            <b>Cash Amount:</b> Rs.
+                            {formik.values.CashAmount}
+                          </p>
 
-                        <p>
-                          <b>Card / Online Amount:</b> Rs.
-                          {formik.values.CardAmount}
-                        </p>
+                          <p>
+                            <b>Card / Online Amount:</b> Rs.
+                            {formik.values.CardAmount}
+                          </p>
 
-                        <p>
-                          <b>Payment Mode:</b>{" "}
-                          {
-                            Picaso_Paymode_Options.find(
-                              (p) => p.id == formik.values.PayMode,
-                            )?.name
-                          }
-                        </p>
+                          <p>
+                            <b>Payment Mode:</b>{" "}
+                            {
+                              Picaso_Paymode_Options.find(
+                                (p) => p.id == formik.values.PayMode,
+                              )?.name
+                            }
+                          </p>
 
-                        <p>
-                          <b>Adjust With Balance:</b>{" "}
-                          {formik.values.AdjustWithBalance ? "Yes" : "No"}
-                        </p>
-                      </div>
+                          <p>
+                            <b>Adjust With Balance:</b>{" "}
+                            {formik.values.AdjustWithBalance ? "Yes" : "No"}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </>
@@ -1449,6 +1773,8 @@ const OpdOhcForm = () => {
                           FinCategory: "",
                           ReferBy: "",
                           ChiefComplaint: [],
+                          lastVisitDate: "",
+                          LastVisitDate: "",
                         });
 
                         setUhidSearch("");
@@ -1471,7 +1797,7 @@ const OpdOhcForm = () => {
                         });
                       }
 
-                      if (activeStep === 3) {
+                      if (activeStep === 3 && !isConfiguredTenant) {
                         formik.setValues({
                           ...formik.values,
                           PreviousDue: 0,
@@ -1487,7 +1813,7 @@ const OpdOhcForm = () => {
                         setIsPaidManuallyEdited(false);
                       }
 
-                      if (activeStep === 4) {
+                      if (activeStep === confirmStep) {
                         formik.resetForm();
 
                         setSelectedServices([]);
@@ -1521,7 +1847,7 @@ const OpdOhcForm = () => {
                   </Button>
                 </div>
 
-                {activeStep < 4 ? (
+                {activeStep < confirmStep ? (
                   <Button type="button" variant="sky" onClick={nextStep}>
                     Continue
                   </Button>

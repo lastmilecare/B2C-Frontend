@@ -12,7 +12,7 @@ import {
   ChartEmpty,
   CHART_PALETTE,
 } from "../utils/client-dashboard";
-
+import { MHCU_FEEDBACK_ANSWER_COLORS } from "./mhcu-feedback-colors";
 function series(names) {
   return names.map((name, index) => ({
     key: name,
@@ -537,7 +537,9 @@ function DiseasePanel({ view }) {
             ]}
           />
         </DashboardCard>
-        <DashboardCard title="Specialty-wise Patient Visits">
+        <DashboardCard
+          title={view.specialtiesChartTitle ?? "Specialty-wise Patient Visits"}
+        >
           <BarChartPanel
             data={view.specialties.map((item) => ({
               label: item.name,
@@ -553,6 +555,33 @@ function DiseasePanel({ view }) {
           />
         </DashboardCard>
       </div>
+      {view.byVillage?.length > 0 && (
+        <DashboardCard title="Top diagnoses by village" noPadding>
+          <DataTableSimple
+            columns={[
+              {
+                name: "Village",
+                selector: (row) => row.village,
+                sortable: true,
+                grow: 2,
+              },
+              {
+                name: "Diagnosis",
+                selector: (row) => row.diagnosis,
+                sortable: true,
+                grow: 2,
+              },
+              {
+                name: "Cases",
+                selector: (row) => row.patients,
+                sortable: true,
+                right: true,
+              },
+            ]}
+            data={view.byVillage}
+          />
+        </DashboardCard>
+      )}
     </div>
   );
 }
@@ -654,15 +683,89 @@ function ComplaintsPanel({ view }) {
   );
 }
 
+// function FeedbackPanel({ view }) {
+//   return (
+//     <div className="space-y-6">
+//       <KpiRow items={view.kpis} />
+//       <DashboardCard title="Feedback by Patients">
+//         <PieChartPanel data={view.slices} height={360} />
+//       </DashboardCard>
+//     </div>
+//   );
+// }
+
+import {
+  MhcuAwarenessPanel,
+  MhcuConcernPanel,
+  MhcuHomeCarePanel,
+  MhcuInventoryPanel,
+  MhcuMedicinesPanel,
+  MhcuOverviewPanel,
+  MhcuRiskPanel,
+  MhcuSchemesPanel,
+  MhcuTablePanel,
+  MhcuVillageScorecardPanel,
+} from "./mhcu-panels";
+function MhcuOverviewWrap({ view }) {
+  return <MhcuOverviewPanel view={view} KpiRow={KpiRow} />;
+}
+function MhcuRiskWrap({ view }) {
+  return <MhcuRiskPanel view={view} KpiRow={KpiRow} />;
+}
+function MhcuScorecardWrap({ view }) {
+  return <MhcuVillageScorecardPanel view={view} />;
+}
+function MhcuMedicinesWrap({ view }) {
+  return <MhcuMedicinesPanel view={view} KpiRow={KpiRow} />;
+}
+function MhcuInventoryWrap({ view }) {
+  return <MhcuInventoryPanel view={view} KpiRow={KpiRow} />;
+}
+function MhcuHomeCareWrap({ view }) {
+  return <MhcuHomeCarePanel view={view} KpiRow={KpiRow} />;
+}
+function MhcuReferralsWrap({ view }) {
+  return <MhcuTablePanel view={view} KpiRow={KpiRow} title="Referrals" />;
+}
+function MhcuSchemesWrap({ view }) {
+  return <MhcuSchemesPanel view={view} KpiRow={KpiRow} />;
+}
+function MhcuAwarenessWrap({ view }) {
+  return <MhcuAwarenessPanel view={view} KpiRow={KpiRow} />;
+}
+function MhcuConcernWrap({ view }) {
+  return <MhcuConcernPanel view={view} KpiRow={KpiRow} />;
+}
+
 function FeedbackPanel({ view }) {
-  return (
-    <div className="space-y-6">
-      <KpiRow items={view.kpis} />
-      <DashboardCard title="Feedback by Patients">
-        <PieChartPanel data={view.slices} height={360} />
-      </DashboardCard>
-    </div>
-  );
+  if (view.questions?.length) {
+    return (
+      <div className="space-y-6">
+        <KpiRow items={view.kpis} />
+        <p className="text-sm text-muted">
+          Each card shows how patients answered one survey question (Yes / No or scale).
+        </p>
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          {view.questions.map((block) => (
+            <DashboardCard
+              key={block.key}
+              title={block.question}
+              subtitle={`${block.total} responses`}
+            >
+              <PieChartPanel
+                data={block.slices.map((item) => ({
+                  name: item.name,
+                  value: item.value,
+                }))}
+                paletteByName={MHCU_FEEDBACK_ANSWER_COLORS}
+                height={260}
+              />
+            </DashboardCard>
+          ))}
+        </div>
+      </div>
+    );
+  }
 }
 const PANELS = {
   revenue: RevenuePanel,
@@ -674,7 +777,18 @@ const PANELS = {
   disease: DiseasePanel,
   complaints: ComplaintsPanel,
   feedback: FeedbackPanel,
+  "mhcu-overview": MhcuOverviewWrap,
+  "mhcu-risk": MhcuRiskWrap,
+  "mhcu-village-scorecard": MhcuScorecardWrap,
+  "mhcu-medicines": MhcuMedicinesWrap,
+  "mhcu-inventory": MhcuInventoryWrap,
+  "mhcu-home-care": MhcuHomeCareWrap,
+  "mhcu-referrals": MhcuReferralsWrap,
+  "mhcu-schemes": MhcuSchemesWrap,
+  "mhcu-awareness": MhcuAwarenessWrap,
+  "mhcu-concern": MhcuConcernWrap,
 };
+
 export function DashboardPanel({ view }) {
   if (!view || view.empty) {
     return <ChartEmpty message="No records for the selected filters." />;
@@ -683,3 +797,4 @@ export function DashboardPanel({ view }) {
   if (!Panel) return <ChartEmpty message="This tab is not available." />;
   return <Panel view={view} />;
 }
+

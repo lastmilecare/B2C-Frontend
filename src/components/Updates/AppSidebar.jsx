@@ -22,6 +22,7 @@ import {
 } from "@heroicons/react/24/outline";
 import logo from "../../assets/lmc-logo.png";
 import { cookie } from "../../utils/cookie";
+import { isConfiguredTenant } from "../../config/tenantFeatures";
 
 const AppSidebar = ({ isOpen, setIsOpen, width = 260, transition }) => {
   const { permissions } = useSelector((state) => state.auth);
@@ -32,6 +33,11 @@ const AppSidebar = ({ isOpen, setIsOpen, width = 260, transition }) => {
   };
   const tenantType = cookie.get("tenantType");
   const tenantId = cookie.get("tenantId") || "N/A";
+  const role = String(cookie.get("role") || "").toUpperCase();
+  const isViewer = role === "VIEWER";
+  const isMhcuTenant = isConfiguredTenant(tenantId);
+  // VIEWER: hide MHCU/OHC module only — Client Dashboard → MHCU Dashboard stays visible
+  const showOhcMenu = can("read:ohc_dashboard") && !(isMhcuTenant && isViewer);
   const [menus, setMenus] = useState({
     patient: false,
     opd: false,
@@ -151,6 +157,22 @@ const AppSidebar = ({ isOpen, setIsOpen, width = 260, transition }) => {
         onClick={() => setIsOpen(false)}
       >
         Sales Record
+      </NavLink>
+    </MenuGroup>
+  );
+
+  const patientDetailsMenu = can("read:patient_details") && (
+    <MenuGroup
+      menuKey="PatientDetails"
+      icon={UserCircleIcon}
+      label="Patient Details"
+    >
+      <NavLink
+        to="/patient-details"
+        className={subNavItem}
+        onClick={() => setIsOpen(false)}
+      >
+        Patient Details
       </NavLink>
     </MenuGroup>
   );
@@ -297,6 +319,7 @@ const AppSidebar = ({ isOpen, setIsOpen, width = 260, transition }) => {
         )}
 
         {!isOhcTenant && inventoryMenu}
+        {!isOhcTenant && patientDetailsMenu}
         {/* ── Camp Opd ──────────────────────────── */}
         {can("create:camp_opd_form") && (
           <MenuGroup
@@ -333,23 +356,6 @@ const AppSidebar = ({ isOpen, setIsOpen, width = 260, transition }) => {
                 <span className="ml-2 rounded bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">
                   Beta
                 </span>
-              </NavLink>
-            )}
-          </MenuGroup>
-        )}
-        {can("read:patient_details") && (
-          <MenuGroup
-            menuKey="PatientDetails"
-            icon={UserCircleIcon}
-            label="Patient Details"
-          >
-            {can("read:patient_details") && (
-              <NavLink
-                to="/patient-details"
-                className={subNavItem}
-                onClick={() => setIsOpen(false)}
-              >
-                Patient Details
               </NavLink>
             )}
           </MenuGroup>
@@ -552,7 +558,16 @@ const AppSidebar = ({ isOpen, setIsOpen, width = 260, transition }) => {
               >
                 AMP Dashboard
               </NavLink>
+            ) : isMhcuTenant ? (
+              <NavLink
+                to="/mhcu-adani-dashboard"
+                className={subNavItem}
+                onClick={() => setIsOpen(false)}
+              >
+                MHCU Dashboard
+              </NavLink>
             ) : null}
+            
           </MenuGroup>
         )}
         {can("read:add_expense") && (
@@ -685,16 +700,20 @@ const AppSidebar = ({ isOpen, setIsOpen, width = 260, transition }) => {
           </MenuGroup>
         )}
 
-        {/* ── OHC ─────────────────────────────────────────── */}
-        {can("read:ohc_dashboard") && (
-          <MenuGroup menuKey="ohc" icon={HeartIcon} label="OHC">
+        {/* ── OHC / MHCU (configured tenant) — hidden for VIEWER on MHCU ─ */}
+        {showOhcMenu && (
+          <MenuGroup
+            menuKey="ohc"
+            icon={HeartIcon}
+            label={isMhcuTenant ? "MHCU" : "OHC"}
+          >
             {can("read:ohc_dashboard") && (
               <NavLink
                 to="/ohc-dashboard"
                 className={subNavItem}
                 onClick={() => setIsOpen(false)}
               >
-                OHC Dashboard
+                {isMhcuTenant ? "Dashboard" : "OHC Dashboard"}
               </NavLink>
             )}
             {can("create:ohc_patient_registration") && (
@@ -703,7 +722,7 @@ const AppSidebar = ({ isOpen, setIsOpen, width = 260, transition }) => {
                 className={subNavItem}
                 onClick={() => setIsOpen(false)}
               >
-                Worker Registration
+                {isMhcuTenant ? "Registration" : "Worker Registration"}
               </NavLink>
             )}
             {/* {can("create:ohc_patient_registration") && ( */}
@@ -721,6 +740,15 @@ const AppSidebar = ({ isOpen, setIsOpen, width = 260, transition }) => {
             >
               OPD Prescription
             </NavLink>
+            {isMhcuTenant && can("read:ohc_dashboard") && (
+              <NavLink
+                to="/mhcu-admin-analysis"
+                className={subNavItem}
+                onClick={() => setIsOpen(false)}
+              >
+                Admin Analysis
+              </NavLink>
+            )}
             {/* )} */}
             {/* <NavLink
               to="/test-packages-ohc"
@@ -851,7 +879,7 @@ const AppSidebar = ({ isOpen, setIsOpen, width = 260, transition }) => {
               </NavLink>
             )} */}
 
-            {can("read:ohc_dashboard") && (
+            {can("read:ambulance_form") && (
               <NavLink
                 to="/ambulance"
                 className={subNavItem}
@@ -860,7 +888,7 @@ const AppSidebar = ({ isOpen, setIsOpen, width = 260, transition }) => {
                 Ambulance
               </NavLink>
             )}
-            {can("read:ohc_dashboard") && (
+            {can("read:ambulance_form") && (
               <NavLink
                 to="/ambulance-service"
                 className={subNavItem}
@@ -873,6 +901,7 @@ const AppSidebar = ({ isOpen, setIsOpen, width = 260, transition }) => {
         )}
 
         {isOhcTenant && inventoryMenu}
+        {isOhcTenant && patientDetailsMenu}
       </nav>
     </motion.aside>
   );

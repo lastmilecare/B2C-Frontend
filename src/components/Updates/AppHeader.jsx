@@ -22,7 +22,6 @@ const AppHeader = ({ toggleSidebar }) => {
     navigate("/login");
   };
   const tenantId = cookie.get("tenantId") || "N/A";
-
   const tenantName =
     tenantId == 1
       ? "Honda"
@@ -30,7 +29,9 @@ const AppHeader = ({ toggleSidebar }) => {
         ? "AMP"
         : tenantId == 3
           ? "M3M"
-          : "";
+          : tenantId == 4
+            ? "MHCU"
+            : "";
   const letterAnimation = {
     animate: {
       y: [0, -2, 0],

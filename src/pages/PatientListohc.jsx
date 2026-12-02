@@ -6,6 +6,7 @@ import {
   useBulkUploadPatientsMutation,
   useDeletePatientMutation,
   useGetComboQuery,
+  useLazyExportPatientExcelQuery,
 } from "../redux/apiSlice";
 import PatientTable from "../components/Updates/PatientTable";
 import CopyFilterBar from "../components/Updates/Filter";
@@ -15,14 +16,19 @@ import Avatar from "../components/common/Avatar";
 import { useNavigate } from "react-router-dom";
 import BulkUploadModal from "./BulkUploadModal";
 import { downloadBlob, getBulkTemplateFilename } from "../utils/downloadBlob";
+import { cookie } from "../utils/cookie";
+import { generateFileName } from "../utils/helper";
+const CONFIGURED_TENANT_ID = Number(import.meta.env.VITE_TENANT_ID);
+
 const PatientListohc = () => {
   const navigate = useNavigate();
+  const isMhcuTenant = Number(cookie.get("tenantId")) === CONFIGURED_TENANT_ID;
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
 
   const [uhidSearch, setUhidSearch] = useState("");
   const debouncedUhid = useDebounce(uhidSearch, 500);
-
+  const [exportExcel] = useLazyExportPatientExcelQuery();
   const { data: suggestions = [] } = useSearchUHIDQuery(debouncedUhid, {
     skip: debouncedUhid.length < 2,
   });
@@ -37,6 +43,7 @@ const PatientListohc = () => {
     endDate: "",
     external_id: "",
     idProof_number: "",
+    localAddress: "",
   });
 
   const [downloadTemplate] = useDownloadBulkTemplateMutation();
@@ -53,7 +60,12 @@ const PatientListohc = () => {
   const patients = data?.data || [];
   const pagination = data?.pagination || {};
 
-  const { data: vendors = [] } = useGetComboQuery("ohc-vendor");
+  const { data: vendors = [] } = useGetComboQuery("ohc-vendor", {
+    skip: isMhcuTenant,
+  });
+  const { data: villages = [] } = useGetComboQuery("ohc-village", {
+    skip: !isMhcuTenant,
+  });
   const vendorNameById = useMemo(() => {
     const map = {};
     vendors.forEach((vendor) => {
@@ -72,6 +84,11 @@ const PatientListohc = () => {
       vendorNameById[Number(vendorId)] ||
       "—"
     );
+  };
+
+  const resolveVillageName = (row) => {
+    const villageName = row.localAddress?.trim();
+    return villageName || "—";
   };
 
   const handleChange = (e) => {
@@ -134,6 +151,7 @@ const PatientListohc = () => {
       endDate: "",
       external_id: "",
       idProof_number: "",
+      localAddress: "",
     });
     setFilters({});
     setPage(1);
@@ -191,6 +209,22 @@ const PatientListohc = () => {
         { label: "BPL", value: "bpl" },
       ],
     },
+
+    ...(isMhcuTenant
+      ? [
+          {
+            label: "Village Name",
+            name: "localAddress",
+            type: "select",
+            options: (villages || [])
+              .filter((v) => v?.label)
+              .map((v) => ({
+                label: v.label,
+                value: v.label,
+              })),
+          },
+        ]
+      : []),
 
     { label: "Date from", name: "startDate", type: "date" },
     { label: "Date to", name: "endDate", type: "date" },
@@ -311,21 +345,37 @@ const PatientListohc = () => {
       },
     },
 
-    {
-      name: "Vendor",
-      center: true,
-      width: "180px",
-      minWidth: "180px",
-      maxWidth: "200px",
-      wrap: true,
-      cell: (row) => (
-        <div className="w-full flex justify-center items-center px-1">
-          <span className="text-xs text-slate-700 text-center leading-snug break-words">
-            {resolveVendorName(row)}
-          </span>
-        </div>
-      ),
-    },
+    isMhcuTenant
+      ? {
+          name: "Village Name",
+          center: true,
+          width: "180px",
+          minWidth: "180px",
+          maxWidth: "200px",
+          wrap: true,
+          cell: (row) => (
+            <div className="w-full flex justify-center items-center px-1">
+              <span className="text-xs text-slate-700 text-center leading-snug break-words">
+                {resolveVillageName(row)}
+              </span>
+            </div>
+          ),
+        }
+      : {
+          name: "Vendor",
+          center: true,
+          width: "180px",
+          minWidth: "180px",
+          maxWidth: "200px",
+          wrap: true,
+          cell: (row) => (
+            <div className="w-full flex justify-center items-center px-1">
+              <span className="text-xs text-slate-700 text-center leading-snug break-words">
+                {resolveVendorName(row)}
+              </span>
+            </div>
+          ),
+        },
 
     {
       name: "Added On",
@@ -333,11 +383,44 @@ const PatientListohc = () => {
     },
   ];
 
+  const listTitle = isMhcuTenant ? "Registration List" : "Patient List";
+  const handleExport = async () => {
+    try {
+      debugger;
+      const blob = await exportExcel({
+        ...filters,
+        reportType: "list",
+      }).unwrap();
+
+      const fileName = generateFileName("RegistrationDetail", {
+        dateFrom: filters?.startDate,
+        dateTo: filters?.endDate,
+        extension: "xlsx",
+      });
+
+      downloadBlob(blob, fileName);
+    } catch (error) {
+      const status = error?.status;
+      const message = error?.data?.message || "Something went wrong";
+
+      if (status === 404) {
+        return healthAlert({
+          title: "No Data Found",
+          text: message,
+          icon: "info",
+        });
+      }
+
+      healthAlert({
+        title: "Export Error",
+        text: message,
+        icon: "error",
+      });
+    }
+  };
   return (
     <div className="max-w-7xl mx-auto">
-      <h1 className="text-2xl font-semibold text-gray-700 mb-6">
-        Patient List
-      </h1>
+      <h1 className="text-2xl font-semibold text-gray-700 mb-6">{listTitle}</h1>
 
       <CopyFilterBar
         filtersConfig={filtersConfig}
@@ -348,11 +431,12 @@ const PatientListohc = () => {
         suggestions={suggestions}
         uhidSearch={uhidSearch}
         onSelectSuggestion={handleSelectSuggestion}
+        onExport={handleExport}
       />
 
       <PatientTable
         allowStaffEdit
-        title="Patient List"
+        title={listTitle}
         data={patients}
         columns={columns}
         totalRows={pagination.totalRecords || 0}

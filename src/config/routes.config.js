@@ -65,6 +65,8 @@ import AmbulanceServicePage from "../pages/AmbulanceServicePage";
 import OpdohcPrescriptionPage from "../pages/OhcPrescriptionpage";
 import ohcPrescriptionForm from "../pages/OhcPrescriptionForm";
 import ohcPrescriptionList from "../pages/OhcPrescriptionList";
+import OhcJoinCallPage from "../pages/OhcJoinCallPage";
+import MhcuAdminAnalysis from "../pages/MhcuAdminAnalysis";
 import AmpDashboard from "../clients/amp/AmpDashboardPage";
 import HondaDashboard from "../clients/honda/HondaDashboardPage";
 import ExpensePage from "../pages/expenses/ExpensePage";
@@ -85,6 +87,8 @@ import {
   HondaManagementExpPage,
 } from "../pages/expenses/expenseRouteComponents";
 import ExpenseLandingPage from "../pages/expenses/ExpenseLandingPage";
+import MhcuAdaniDashboardPage from "../clients/mhcu-adani/MhcuAdaniDashboardPage";
+
 export const ROUTES = [
   // ── Dashboard ─────────────────────────────────────────────────────────────
   {
@@ -838,6 +842,18 @@ export const ROUTES = [
     showInSidebar: false,
   },
   {
+    path: "/ohc-join-call",
+    component: OhcJoinCallPage,
+    permission: null,
+    showInSidebar: false,
+  },
+  {
+    path: "/mhcu-admin-analysis",
+    component: MhcuAdminAnalysis,
+    permission: "read:ohc_dashboard",
+    showInSidebar: false,
+  },
+  {
     path: "/honda-dashboard",
     component: HondaDashboard,
     permission: "read:client_dashboard",
@@ -931,6 +947,12 @@ export const ROUTES = [
     path: "/expense-transactions/operating/*",
     component: AmpOperatingExpensePage,
     permission: "read:add_expense",
+    showInSidebar: false,
+  },
+  {
+    path: "/mhcu-adani-dashboard",
+    component: MhcuAdaniDashboardPage,
+    permission: "read:client_dashboard",
     showInSidebar: false,
   },
 ];

@@ -27,6 +27,7 @@ const CommonList = ({
   onExport = () => {},
   onPrint = () => {},
   onPrintCS = () => {},
+  onPrintHindi = () => {},
   isLoading = false,
   filtersConfig = [],
   onFilterApply = () => {},
@@ -46,6 +47,8 @@ const CommonList = ({
   statusOptions = [],
   getRowStatus,
   responsive = true,
+  /** Stretch table to full container width (hides empty right gap on wide screens). */
+  fillWidth = false,
 }) => {
   const [tempFilters, setTempFilters] = useState({});
   const [openMenuRow, setOpenMenuRow] = useState(null);
@@ -86,13 +89,29 @@ const CommonList = ({
   };
 
   const customStyles = {
+    ...(fillWidth
+      ? {
+          table: {
+            style: {
+              width: "100%",
+              tableLayout: "fixed",
+            },
+          },
+          tableWrapper: {
+            style: {
+              width: "100%",
+              overflowX: "auto",
+            },
+          },
+        }
+      : {}),
     headCells: {
       style: {
         backgroundColor: "#f8fafc",
         color: "#0369a1",
         fontWeight: "600",
         fontSize: "11px",
-        padding: "6px 8px",
+        padding: fillWidth ? "6px 10px" : "6px 8px",
       },
     },
     rows: {
@@ -108,6 +127,8 @@ const CommonList = ({
       style: {
         paddingTop: "6px",
         paddingBottom: "6px",
+        paddingLeft: fillWidth ? "10px" : "8px",
+        paddingRight: fillWidth ? "10px" : "8px",
         alignItems: "center",
       },
     },
@@ -131,11 +152,17 @@ const CommonList = ({
               {col.name}
             </span>
           ),
-          width: col.width || "auto",
-          minWidth: col.minWidth || "100px",
+          grow: col.grow,
+          width:
+            fillWidth && col.grow
+              ? undefined
+              : fillWidth && col.width
+                ? col.width
+                : col.width || "auto",
+          minWidth: col.minWidth || (fillWidth ? "72px" : "100px"),
           wrap: col.wrap ?? true,
         })),
-    [columns],
+    [columns, fillWidth],
   );
 
   const enhancedColumns = useMemo(() => {
@@ -159,6 +186,11 @@ const CommonList = ({
         label: "Print CS",
         color: "text-purple-700",
         handler: onPrintCS,
+      },
+      printHindi: {
+        label: "Print in Hindi",
+        color: "text-emerald-700",
+        handler: onPrintHindi,
       },
       status: { label: "Status", color: "", handler: onStatus },
     };
@@ -195,6 +227,7 @@ const CommonList = ({
     onView,
     onPrint,
     onPrintCS,
+    onPrintHindi,
     onStatus,
     openMenuRow,
     allowStaffActions,
