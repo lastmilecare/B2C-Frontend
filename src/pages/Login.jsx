@@ -298,6 +298,8 @@ const Login = () => {
 
       if (role === "LMC_ADMIN") {
         redirectPath = "/dashboard";
+      } else if (tenantType === "ohc" && role === "VIEWER") {
+        redirectPath = "/mhcu-adani-dashboard";
       } else if (tenantType === "ohc") {
         redirectPath = "/ohc-dashboard";
       } else if (tenantType === "company") {
