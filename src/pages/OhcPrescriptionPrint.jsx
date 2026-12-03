@@ -3,6 +3,7 @@ import { useGetOrgProfilesQuery } from "../redux/apiSlice";
 import { cookie } from "../utils/cookie";
 import { formatDateTime2 } from "../utils/helper";
 import { getTenantFeatures } from "../config/tenantFeatures";
+import { getReferralReasonPrintLabel } from "../utils/referralData";
 
 /**
  * Compact one-page A4 print for configured-tenant OHC Prescription List only.
@@ -39,6 +40,7 @@ const OhcPrescriptionPrint = forwardRef(({ data }, ref) => {
   const showHb = tenantFeatures.enableHemoglobin;
   const showReferral = tenantFeatures.enableStructuredReferral;
   const showFitness = tenantFeatures.enableFitnessStatus;
+  const referralReasonLabel = getReferralReasonPrintLabel(data?.referrals, "en");
 
   return (
     <div ref={ref} style={root}>
@@ -227,7 +229,7 @@ const OhcPrescriptionPrint = forwardRef(({ data }, ref) => {
               ? [
                   ["Referred To", data?.referrals],
                   ["Referral Urgency", data?.referralUrgency],
-                  ["Referral Reason", data?.referralReason],
+                  [referralReasonLabel, data?.referralReason],
                   ["Referral Outcome", data?.referralOutcome],
                 ]
               : []),

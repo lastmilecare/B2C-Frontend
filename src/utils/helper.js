@@ -201,6 +201,18 @@ export const formatTimeVal = (value) => {
   });
 };
 
+/** Visit Health Summary: HH:MM (24h, IST). */
+export const formatVisitTimeHM = (value) => {
+  const date = correctServerDate(value);
+  if (!date) return "—";
+  return date.toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Kolkata",
+  });
+};
+
 export const formatTime = (value) => {
   if (!value) return "-";
 

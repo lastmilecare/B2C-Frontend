@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useFormik } from "formik";
 import * as Yup from "yup";
 import {
@@ -21,6 +21,7 @@ import {
   useGetComboQuery,
   useCreatePrescriptionMutation,
   useBookTeleConsultationMutation,
+  useGetVisitVitalsQuery,
 } from "../redux/apiSlice";
 import { skipToken } from "@reduxjs/toolkit/query";
 import { healthAlert, healthAlerts } from "../utils/healthSwal";
@@ -35,6 +36,7 @@ import { useSelector } from "react-redux";
 import { cookie } from "../utils/cookie";
 import { getTenantFeatures } from "../config/tenantFeatures";
 import { calculateBMI } from "../utils/healthFlags";
+import PreviousVisitHealthSummary from "../components/ohc/PreviousVisitHealthSummary";
 import {
   REFERRAL_TO_OPTIONS,
   REFERRAL_URGENCY_OPTIONS,
@@ -596,6 +598,45 @@ const OhcPrescriptionForm = () => {
     },
   });
 
+  const visitUhid = String(formik.values.UHID || "").trim();
+  const excludeBillForVitals = formik.values.billno || undefined;
+
+  const {
+    data: visitVitalsData,
+    isFetching: visitVitalsFetching,
+    isSuccess: visitVitalsSuccess,
+  } = useGetVisitVitalsQuery(
+    {
+      picasoId: visitUhid,
+      excludeBillNo: excludeBillForVitals,
+    },
+    {
+      skip:
+        !tenantFeatures.enablePreviousVisitSummary ||
+        !tenantFeatures.enableHealthFlags ||
+        activeStep !== 2 ||
+        !visitUhid,
+      refetchOnMountOrArgChange: true,
+    },
+  );
+
+  const draftVitalsForConcerns = useMemo(
+    () => ({
+      bpSystolic: formik.values.bpsystolic,
+      bpDiastolic: formik.values.bpdiastolic,
+      pulseRate: formik.values.pulserate,
+      glucose: formik.values.glucose,
+      haemoglobin: formik.values.haemoglobin,
+    }),
+    [
+      formik.values.bpsystolic,
+      formik.values.bpdiastolic,
+      formik.values.pulserate,
+      formik.values.glucose,
+      formik.values.haemoglobin,
+    ],
+  );
+
   useEffect(() => {
     if (!patientData) return;
     if (patientData.ID !== selectedBill) return;
@@ -1032,6 +1073,16 @@ ${activeStep === step.id ? "bg-white text-sky-600 shadow" : "text-gray-400"}
                     />
                   )}
                 </div>
+
+                {tenantFeatures.enablePreviousVisitSummary &&
+                  tenantFeatures.enableHealthFlags &&
+                  visitUhid && (
+                    <PreviousVisitHealthSummary
+                      visitHistory={visitVitalsData?.visitHistory ?? []}
+                      draftVitals={!id ? draftVitalsForConcerns : null}
+                      isLoading={visitVitalsFetching && !visitVitalsSuccess}
+                    />
+                  )}
               </section>
             )}{" "}
             {activeStep === 3 && (

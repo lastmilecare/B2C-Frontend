@@ -444,6 +444,9 @@ export const api = createApi({
           current: payload?.current ?? null,
           isFirstVisit: payload?.isFirstVisit ?? false,
           sameDayRevisit: payload?.sameDayRevisit ?? false,
+          visitHistory: Array.isArray(payload?.visitHistory)
+            ? payload.visitHistory
+            : [],
         };
       },
       providesTags: ["Prescription"],
@@ -480,6 +483,12 @@ export const api = createApi({
         data: body,
       }),
       invalidatesTags: ["Prescription"],
+    }),
+    getHindiPrescriptionPrint: build.mutation({
+      query: (prescriptionId) => ({
+        url: `/picasoid-prescription/${prescriptionId}/hindi-print`,
+        method: "GET",
+      }),
     }),
     bookTeleConsultation: build.mutation({
       query: (body) => ({
@@ -2875,6 +2884,7 @@ export const {
   useLazyExportAdminAnalysisExcelQuery,
   useCreatePrescriptionMutation,
   useUpdatePrescriptionMutation,
+  useGetHindiPrescriptionPrintMutation,
   useBookTeleConsultationMutation,
   useGenerateDailyTokenMutation,
   useTogglePrescriptionStatusMutation,

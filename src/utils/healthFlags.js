@@ -343,6 +343,105 @@ export const getConcernMeta = (level) =>
 export const getEscalation = (level) =>
   ESCALATION_PROTOCOL[level] || ESCALATION_PROTOCOL[CONCERN_LEVELS.NORMAL];
 
+export const isModerateOrHighConcern = (level) =>
+  level === CONCERN_LEVELS.MODERATE || level === CONCERN_LEVELS.HIGH;
+
+/** Vitals evaluated in Visit Health Summary “Health Concerns” (MHCU). */
+export const HEALTH_CONCERN_PARAMETER_DEFS = [
+  { key: "bpSystolic", label: "BP – Systolic", valueKey: "bpSystolic", unit: "mmHg" },
+  {
+    key: "bpDiastolic",
+    label: "BP – Diastolic",
+    valueKey: "bpDiastolic",
+    unit: "mmHg",
+  },
+  {
+    key: "glucose",
+    label: "Random Blood Sugar (RBS)",
+    altLabel: "Blood Sugar",
+    valueKey: "glucose",
+    unit: "mg/dL",
+  },
+  {
+    key: "haemoglobin",
+    label: "Haemoglobin (Hb)",
+    valueKey: "haemoglobin",
+    unit: "g/dL",
+  },
+  { key: "pulse", label: "Pulse Rate", valueKey: "pulseRate", unit: "bpm" },
+];
+
+const hasVitalValue = (v) =>
+  v !== null && v !== undefined && String(v).trim() !== "";
+
+/**
+ * Moderate / high concerns across all visits (+ optional in-progress vitals).
+ */
+export const collectModerateHighHealthConcerns = (
+  visitSnapshots = [],
+  { useRbsLabel = true, draftVitals = null, draftVisitDate = null } = {},
+) => {
+  const sources = [];
+
+  if (draftVitals && typeof draftVitals === "object") {
+    const anyDraft = HEALTH_CONCERN_PARAMETER_DEFS.some((def) =>
+      hasVitalValue(draftVitals[def.valueKey]),
+    );
+    if (anyDraft) {
+      sources.push({
+        vitals: draftVitals,
+        visitDate: draftVisitDate || new Date().toISOString(),
+        isDraft: true,
+      });
+    }
+  }
+
+  for (const snap of visitSnapshots) {
+    if (!snap) continue;
+    sources.push({
+      vitals: snap,
+      visitDate: snap.visitDate || null,
+      visitLocation: snap.visitLocation || "",
+    });
+  }
+
+  const rows = [];
+
+  for (const source of sources) {
+    for (const def of HEALTH_CONCERN_PARAMETER_DEFS) {
+      const raw = source.vitals?.[def.valueKey];
+      if (!hasVitalValue(raw)) continue;
+      const level = getConcernLevel(def.key, raw);
+      if (!isModerateOrHighConcern(level)) continue;
+
+      const label =
+        def.key === "glucose" && !useRbsLabel && def.altLabel
+          ? def.altLabel
+          : def.label;
+
+      rows.push({
+        key: `${def.key}-${source.visitDate || "draft"}-${raw}`,
+        parameterKey: def.key,
+        parameter: label,
+        visitDate: source.visitDate,
+        visitLocation: source.visitLocation || "",
+        isDraft: !!source.isDraft,
+        display: raw,
+        unit: def.unit,
+        level,
+      });
+    }
+  }
+
+  rows.sort((a, b) => {
+    const ta = a.visitDate ? new Date(a.visitDate).getTime() : 0;
+    const tb = b.visitDate ? new Date(b.visitDate).getTime() : 0;
+    return tb - ta;
+  });
+
+  return rows;
+};
+
 /**
  * Build flagged vitals summary from a prescription vitals object.
  */
