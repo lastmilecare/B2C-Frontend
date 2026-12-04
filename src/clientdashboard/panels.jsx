@@ -154,6 +154,76 @@ function RevenuePanel({ view }) {
           />
         </DashboardCard>
       )}
+      {view.sutureBifurcation && (
+        <div className="space-y-4">
+          <DashboardCard title="Suture / First Aid / Procedure — bifurcation">
+            <DonutChart
+              data={[
+                { name: "Dental", value: view.sutureBifurcation.dental },
+                { name: "Procedure", value: view.sutureBifurcation.procedure },
+                {
+                  name: "Physiotherapy",
+                  value: view.sutureBifurcation.physiotherapy,
+                },
+                { name: "Other", value: view.sutureBifurcation.other },
+              ].filter((row) => row.value > 0)}
+              valueFormat="currency"
+              height={300}
+            />
+          </DashboardCard>
+          {view.sutureBifurcation.byPart &&
+            [
+              [
+                "Procedure",
+                view.sutureBifurcation.byPart.procedure,
+                view.sutureBifurcation.procedure,
+              ],
+              [
+                "Dental",
+                view.sutureBifurcation.byPart.dental,
+                view.sutureBifurcation.dental,
+              ],
+              [
+                "Physiotherapy",
+                view.sutureBifurcation.byPart.physiotherapy,
+                view.sutureBifurcation.physiotherapy,
+              ],
+              [
+                "Other",
+                view.sutureBifurcation.byPart.other,
+                view.sutureBifurcation.other,
+              ],
+            ]
+              .filter(([, lines, total]) => total > 0 && lines?.length > 0)
+              .map(([label, lines]) => (
+                <DashboardCard
+                  key={label}
+                  title={`${label} — by service`}
+                  noPadding
+                >
+                  <DataTableSimple
+                    columns={[
+                      {
+                        name: "Service",
+                        selector: (row) => row.serviceName,
+                        sortable: true,
+                        grow: 2,
+                      },
+                      {
+                        name: "Revenue",
+                        selector: (row) => row.revenue,
+                        format: (row) => formatCurrency(row.revenue),
+                        sortable: true,
+                        right: true,
+                      },
+                    ]}
+                    data={lines}
+                  />
+                </DashboardCard>
+              ))}
+        </div>
+      )}
+
       {view.utilization?.length > 0 && (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <DashboardCard title="Service Utilization Summary">
@@ -743,7 +813,8 @@ function FeedbackPanel({ view }) {
       <div className="space-y-6">
         <KpiRow items={view.kpis} />
         <p className="text-sm text-muted">
-          Each card shows how patients answered one survey question (Yes / No or scale).
+          Each card shows how patients answered one survey question (Yes / No or
+          scale).
         </p>
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           {view.questions.map((block) => (
@@ -797,4 +868,3 @@ export function DashboardPanel({ view }) {
   if (!Panel) return <ChartEmpty message="This tab is not available." />;
   return <Panel view={view} />;
 }
-
