@@ -10,7 +10,12 @@ import {
   translatePrescriptionForHindiPrint,
   convertAddressForHindiPrint,
   HINDI_PRINT_BILINGUAL_LABELS,
+  HINDI_MEDICINE_COLUMN_HEADERS,
+  getHindiVitalColumnHeaders,
+  formatMedicineInstructionForHindiPrint,
+  formatMedicineTimeForHindiPrint,
 } from "../utils/prescriptionHindiPrint";
+import { getReferralReasonPrintLabel } from "../utils/referralData";
 
 /**
  * Hindi-format OHC prescription print (configured tenant list).
@@ -33,10 +38,39 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
   const tenantFeatures = getTenantFeatures(tenant_id);
   const { data: diseases = [] } = useGetComboQuery("diseases-byname");
 
-  const printData = useMemo(
-    () => translatePrescriptionForHindiPrint(data, tenantFeatures, diseases),
-    [data, tenantFeatures, diseases],
-  );
+  const printData = useMemo(() => {
+    const server = data?.hindiPrint;
+    if (server) {
+      return {
+        patientName: server.patientName,
+        gender: server.gender,
+        patientType: server.patientType,
+        patientAddress: server.patientAddress,
+        chiefComplaints: server.chiefComplaints,
+        remarks: server.remarks,
+        labs: server.labs,
+        otherLabs: server.otherLabs,
+        nextFollowup: server.nextFollowup,
+        preventiveAdvice: server.preventiveAdvice,
+        history: server.history,
+        otherInstructions: server.otherInstructions,
+        referrals: server.referrals,
+        referralUrgency: server.referralUrgency,
+        referralReason: server.referralReason,
+        referralOutcome: server.referralOutcome,
+        fitnessStatus: server.fitnessStatus,
+        physicalFindings: server.physicalFindings,
+        treatmentPlan: server.treatmentPlan,
+        doctor: server.doctor,
+        medicineTableHeadings: server.medicineTableHeadings,
+        centerAddress: server.centerAddress,
+      };
+    }
+    return {
+      ...translatePrescriptionForHindiPrint(data, tenantFeatures, diseases),
+      medicineTableHeadings: null,
+    };
+  }, [data, tenantFeatures, diseases]);
 
   const { data: oragnisationData, isLoading } = useGetOrgProfilesQuery({
     page: 1,
@@ -54,9 +88,12 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
   const secondaryLogo = profile?.secondary_logo
     ? `${BASE_URL}${profile.secondary_logo}`
     : null;
-  const address = profile?.address
-    ? convertAddressForHindiPrint(profile.address)
-    : "उपलब्ध नहीं";
+  const address =
+    data?.hindiPrint?.centerAddress ||
+    printData?.centerAddress ||
+    (profile?.address
+      ? convertAddressForHindiPrint(profile.address)
+      : "उपलब्ध नहीं");
   const contact = profile?.mobile || "उपलब्ध नहीं";
 
   if (isLoading && !profile?.id) {
@@ -66,6 +103,10 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
   const showHb = tenantFeatures.enableHemoglobin;
   const showReferral = tenantFeatures.enableStructuredReferral;
   const showFitness = tenantFeatures.enableFitnessStatus;
+  const referralReasonLabelHi = getReferralReasonPrintLabel(
+    data?.referrals,
+    "hi",
+  );
 
   const detailRows = [
     [HINDI_PRINT_BILINGUAL_LABELS.remarks.hi, printData?.remarks],
@@ -85,10 +126,7 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
             HINDI_PRINT_BILINGUAL_LABELS.referralUrgency.hi,
             printData?.referralUrgency,
           ],
-          [
-            HINDI_PRINT_BILINGUAL_LABELS.referralReason.hi,
-            printData?.referralReason,
-          ],
+          [referralReasonLabelHi, printData?.referralReason],
           [
             HINDI_PRINT_BILINGUAL_LABELS.referralOutcome.hi,
             printData?.referralOutcome,
@@ -100,27 +138,11 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
       : []),
   ];
 
-  const vitalHeaders = [
-    "बीपी (सिस)",
-    "बीपी (डाय)",
-    "नाड़ी",
-    "SpO₂",
-    "तापमान",
-    tenantFeatures.enableRbsVitalLabel ? "RBS" : "ग्लूकोज",
-    "ऊँचाई",
-    "वज़न",
-    ...(showHb ? ["Hb"] : []),
-  ];
+  const vitalHeaders = getHindiVitalColumnHeaders(tenantFeatures, {
+    showHb,
+  });
 
-  const medicineHeaders = [
-    "S.no",
-    "Name",
-    "Type",
-    "Dosage",
-    "Instruction",
-    "Time",
-    "Days",
-  ];
+  const medicineHeaders = HINDI_MEDICINE_COLUMN_HEADERS;
 
   return (
     <div ref={ref} style={root}>
@@ -184,7 +206,8 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
               <b>नाम</b> : {printData?.patientName || "-"}
             </td>
             <td style={td}>
-              <b>चिकित्सक</b> : {data?.doctor?.name || "-"}
+              <b>चिकित्सक</b> :{" "}
+              {printData?.doctor?.name || data?.doctor?.name || "-"}
             </td>
           </tr>
           <tr>
@@ -192,7 +215,10 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
               <b>आयु</b> : {data?.age ?? "-"}
             </td>
             <td style={td}>
-              <b>योग्यता</b> : {printData?.doctor?.qualification || "-"}
+              <b>योग्यता</b> :{" "}
+              {printData?.doctor?.qualification ||
+                data?.doctor?.qualification ||
+                "-"}
             </td>
           </tr>
           <tr>
@@ -201,7 +227,9 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
             </td>
             <td style={td}>
               <b>पंजीकरण संख्या</b> :{" "}
-              {data?.doctor?.registration_number || "-"}
+              {printData?.doctor?.registration_number ||
+                data?.doctor?.registration_number ||
+                "-"}
             </td>
           </tr>
           <tr>
@@ -245,20 +273,20 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
         </tbody>
       </table>
 
-      <div style={sectionTitle}>PRESCRIBED MEDICINES</div>
+      <div style={sectionTitle}>निर्धारित दवाएँ</div>
       <table style={table}>
         <thead>
           <tr>
-            {medicineHeaders.map((h) => (
-              <th key={h} style={th}>
-                {h}
+            {medicineHeaders.map((label) => (
+              <th key={label} style={th}>
+                {label}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {data?.adviceList?.length > 0 ? (
-            data.adviceList.map((m, i) => (
+          {(data?.hindiPrint?.adviceList || data?.adviceList)?.length > 0 ? (
+            (data?.hindiPrint?.adviceList || data.adviceList).map((m, i) => (
               <tr key={i}>
                 <td style={tdC}>{i + 1}</td>
                 <td style={tdC}>{m.item}</td>
@@ -268,9 +296,17 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
                     ? `${m.dosage} mL`
                     : m.dosage}
                 </td>
-                <td style={tdC}>{m.remarks}</td>
-                <td style={tdC}>{m.pillsConsumption}</td>
-                <td style={tdC}>{m.duration}</td>
+                <td style={tdC}>
+                  {formatMedicineInstructionForHindiPrint(m.remarks) ?? "-"}
+                </td>
+                <td style={tdC}>
+                  {formatMedicineTimeForHindiPrint(m.pillsConsumption) ?? "-"}
+                </td>
+                <td style={tdC}>
+                  {m.duration != null && m.duration !== ""
+                    ? `${m.duration} दिन`
+                    : "-"}
+                </td>
               </tr>
             ))
           ) : (
@@ -314,7 +350,9 @@ const OhcPrescriptionPrintHindi = forwardRef(({ data }, ref) => {
 
       <div style={signBlock}>
         <div>चिकित्सक के हस्ताक्षर एवं मुहर</div>
-        <div style={{ marginTop: "4px" }}>{data?.doctor?.name || ""}</div>
+        <div style={{ marginTop: "4px" }}>
+          {printData?.doctor?.name || data?.doctor?.name || ""}
+        </div>
       </div>
     </div>
   );

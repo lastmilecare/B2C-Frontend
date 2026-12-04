@@ -3,6 +3,7 @@ import { useGetOrgProfilesQuery } from "../redux/apiSlice";
 import { cookie } from "../utils/cookie";
 import { formatDateTime2 } from "../utils/helper";
 import { getTenantFeatures } from "../config/tenantFeatures";
+import { getReferralReasonPrintLabel } from "../utils/referralData";
 
 const PrescriptionPrint = forwardRef(({ data }, ref) => {
   const center_id = cookie.get("center_id");
@@ -386,7 +387,9 @@ const PrescriptionPrint = forwardRef(({ data }, ref) => {
             <span style={value}>{data?.referralUrgency || "-"}</span>
           </div>
           <div style={rowBlock}>
-            <span style={label}>Referral Reason</span>
+            <span style={label}>
+              {getReferralReasonPrintLabel(data?.referrals, "en")}
+            </span>
             <span style={colon1}>:</span>
             <span style={value}>{data?.referralReason || "-"}</span>
           </div>

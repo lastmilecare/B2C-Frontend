@@ -56,8 +56,16 @@ const EXACT_MAP = {
   "two times a day": "दिन में दो बार",
   "one time a day": "दिन में एक बार",
   bd: "दिन में दो बार",
+  bid: "दिन में दो बार",
   tid: "दिन में तीन बार",
+  tds: "दिन में तीन बार",
   od: "दिन में एक बार",
+  qd: "दिन में एक बार",
+  qid: "दिन में चार बार",
+  hs: "सोते समय",
+  stat: "तुरंत",
+  noon: "दोपहार",
+  bedtime: "सोते समय",
   sos: "आवश्यकता अनुसार",
   prn: "आवश्यकता अनुसार",
   "as needed": "आवश्यकता अनुसार",
@@ -155,6 +163,14 @@ const PHRASE_REPLACEMENTS = [
   ["Days", "दिन"],
   ["day", "दिन"],
   ["Day", "दिन"],
+  ["Morning", "सुबह"],
+  ["morning", "सुबह"],
+  ["Evening", "शाम"],
+  ["evening", "शाम"],
+  ["Night", "रात"],
+  ["night", "रात"],
+  ["Afternoon", "दोपहार"],
+  ["afternoon", "दोपहार"],
   ["tablet", "गोली"],
   ["Tablets", "गोली"],
   ["Tablet", "गोली"],
@@ -209,6 +225,32 @@ const PHRASE_REPLACEMENTS = [
   ["asthma", "दमा"],
 ];
 
+/** Medicine table column headings only (Hindi print). Row values stay English except instruction/time display helpers below. */
+export const HINDI_MEDICINE_COLUMN_HEADERS = [
+  "क्र.सं.",
+  "दवा का नाम",
+  "प्रकार",
+  "खुराक",
+  "निर्देश",
+  "समय",
+  "अवधि",
+];
+
+/** Vitals table column headings (Hindi print). Values remain numeric. */
+export const getHindiVitalColumnHeaders = (tenantFeatures, { showHb } = {}) => [
+  "बीपी (सिस)",
+  "बीपी (डाय)",
+  "नाड़ी",
+  "ऑक्सीजन संतृप्ति",
+  "तापमान",
+  tenantFeatures?.enableRbsVitalLabel
+    ? "यादृच्छिक रक्त शर्करा"
+    : "ग्लूकोज",
+  "ऊँचाई",
+  "वज़न",
+  ...(showHb ? ["हीमोग्लोबिन"] : []),
+];
+
 /** Bilingual row labels for Hindi prescription print (English / Hindi). */
 export const HINDI_PRINT_BILINGUAL_LABELS = {
   remarks: { en: "Complaint Remarks", hi: "शिकायत पर टिप्पणी" },
@@ -221,6 +263,10 @@ export const HINDI_PRINT_BILINGUAL_LABELS = {
   referrals: { en: "Referred To", hi: "रेफर किया गया" },
   referralUrgency: { en: "Referral Urgency", hi: "रेफरल तात्कालिकता" },
   referralReason: { en: "Referral Reason", hi: "रेफरल का कारण" },
+  referralSpecialistArea: {
+    en: "Specialist / area for treatment",
+    hi: "विशेषज्ञ / उपचार हेतु क्षेत्र",
+  },
   referralOutcome: { en: "Referral Outcome", hi: "रेफरल परिणाम" },
   fitnessStatus: { en: "Fitness Status", hi: "फिटनेस स्थिति" },
 };
@@ -472,6 +518,57 @@ const translateQualification = (qualification) => {
 export const convertAddressForHindiPrint = (address) => {
   if (!address) return address;
   return convertTextForHindiPrint(address, { mode: "address" });
+};
+
+/** Hindi display for medicine instruction / remarks cell (print only). */
+export const formatMedicineInstructionForHindiPrint = (value) => {
+  if (value === null || value === undefined || String(value).trim() === "") {
+    return value;
+  }
+  return convertTextForHindiPrint(value, { mode: "instruction" });
+};
+
+/** Hindi display for preferred time / frequency cell (print only). */
+export const formatMedicineTimeForHindiPrint = (value) => {
+  if (value === null || value === undefined || String(value).trim() === "") {
+    return value;
+  }
+  const raw = String(value).trim();
+  if (DEVANAGARI_RE.test(raw) && !hasLatin(raw)) return raw;
+
+  const exactWhole = translateExact(raw);
+  if (exactWhole) return exactWhole;
+
+  // e.g. 1-0-1 → सुबह, रात
+  if (/^\d+(\s*-\s*\d+)+$/.test(raw)) {
+    const slots = ["सुबह", "दोपहार", "रात"];
+    const parts = raw.split("-").map((n) => Number(String(n).trim()));
+    const hindi = parts
+      .map((n, i) => (n > 0 && slots[i] ? slots[i] : null))
+      .filter(Boolean);
+    if (hindi.length) return hindi.join(", ");
+  }
+
+  const segments = raw
+    .split(/[,/|+]+|\s+and\s+|\s*&\s*/i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  if (segments.length > 1) {
+    return segments
+      .map((part) => formatMedicineTimeForHindiPrint(part))
+      .filter(Boolean)
+      .join(", ");
+  }
+
+  const fromExact = translateExact(raw);
+  if (fromExact) return fromExact;
+
+  let converted = applyPhraseReplacements(raw);
+  converted = applySentencePhrases(converted);
+  if (converted !== raw) return converted;
+
+  return convertTextForHindiPrint(raw, { mode: "instruction" });
 };
 
 /**

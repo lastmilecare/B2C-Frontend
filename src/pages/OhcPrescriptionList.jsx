@@ -6,6 +6,7 @@ import {
   useLazyExportPrescriptionsExcelQuery,
   useSearchOpdBillNoQuery,
   useGetPrescriptionsListQuery,
+  useGetHindiPrescriptionPrintMutation,
 } from "../redux/apiSlice";
 import { useReactToPrint } from "react-to-print";
 import PrescriptionPrint from "./PrescriptionPrint";
@@ -48,6 +49,8 @@ const OhcPrescriptionList = () => {
   const [filters, setFilters] = useState({});
   const [printRow, setPrintRow] = useState(null);
   const [printRowHindi, setPrintRowHindi] = useState(null);
+  const [hindiPrintLoading, setHindiPrintLoading] = useState(false);
+  const [fetchHindiPrint] = useGetHindiPrescriptionPrintMutation();
   const printRef = useRef();
   const printHindiRef = useRef();
   const { data, isLoading, isError, error } = useGetPrescriptionsListQuery(
@@ -356,32 +359,65 @@ const OhcPrescriptionList = () => {
       : undefined,
   });
 
-  const onPrintInHindi = (row) => {
+  const onPrintInHindi = async (row) => {
+    if (hindiPrintLoading) return;
+    const prescriptionId = row?.ID ?? row?.id;
+    if (!prescriptionId) {
+      healthAlert({
+        title: "Hindi Print",
+        text: "Prescription ID is missing.",
+        icon: "error",
+      });
+      return;
+    }
+
+    setHindiPrintLoading(true);
     setPrintRowHindi(null);
 
-    setTimeout(() => {
-      setPrintRowHindi({ ...row });
+    try {
+      const response = await fetchHindiPrint(prescriptionId).unwrap();
+      const hindiPrint = response?.hindiPrint;
+      if (!hindiPrint) {
+        throw new Error("Invalid Hindi print response");
+      }
+
+      setPrintRowHindi({ ...row, hindiPrint });
 
       setTimeout(() => {
         if (printHindiRef.current) {
           handlePrintHindi();
         }
       }, 300);
-    }, 50);
+    } catch (error) {
+      healthAlert({
+        title: "Hindi Print",
+        text:
+          error?.data?.message ||
+          error?.message ||
+          "Could not prepare Hindi prescription. English print is unchanged.",
+        icon: "error",
+      });
+    } finally {
+      setHindiPrintLoading(false);
+    }
   };
 
   const baseActionButtons =
     role === "DOCTOR" ? ["edit", "print"] : ["edit", "delete", "print"];
 
-    // in this case, if showHindiPrint is true, we can add "printHindi" to the action buttons
   const listActionButtons = showHindiPrint
-    ? [...baseActionButtons]
+    ? [...baseActionButtons, "printHindi"]
     : baseActionButtons;
 
   return (
     <div className="max-w-7xl mx-auto">
       <h1 className="text-2xl font-semibold text-gray-700 mb-6">
         Prescription List
+        {hindiPrintLoading ? (
+          <span className="ml-3 text-sm font-normal text-emerald-700">
+            Preparing Hindi print…
+          </span>
+        ) : null}
       </h1>
       <CopyFilterBar
         filtersConfig={filtersConfig}

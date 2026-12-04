@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import CommonList from "../components/CommonList";
 import CopyFilterBar from "../components/Updates/Filter";
@@ -15,6 +15,24 @@ import {
   getFeedbackCenterName,
 } from "../constants/universalFeedbackCenters";
 import { generateFileName, downloadBlob } from "../utils/helper";
+import {
+  clearFeedbackListState,
+  loadFeedbackListState,
+  mergeFeedbackListState,
+  saveFeedbackListState,
+} from "../utils/feedbackListStorage";
+import {
+  buildFeedbackApiFilters,
+  canFetchFeedbackList,
+} from "../utils/feedbackListFilters";
+
+const feedbackFilterErrors = {
+  missing_date: "Please select Date from, or Feedback calling from/to.",
+  missing_center: "Please select a center when filtering by visit date.",
+  end_after_today: "End date cannot be greater than today.",
+  date_range: "Start date cannot be after end date.",
+  calling_range: "Feedback calling from cannot be after calling to.",
+};
 
 const emptyFilters = {
   startDate: "",
@@ -35,32 +53,34 @@ const centerOptions = FEEDBACK_CENTERS.map((c) => ({
 const FeedbackList = () => {
   const navigate = useNavigate();
 
+  const restored = useMemo(
+    () => mergeFeedbackListState(loadFeedbackListState(), emptyFilters),
+    [],
+  );
+
   const [uhidSearch, setUhidSearch] = useState("");
   const debouncedUhid = useDebounce(uhidSearch, 500);
   const { data: suggestions = [] } = useSearchUHIDQuery(debouncedUhid, {
     skip: debouncedUhid.length < 2,
   });
 
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(50);
-  const [tempFilters, setTempFilters] = useState(emptyFilters);
-  const [filters, setFilters] = useState({});
+  const [page, setPage] = useState(restored.page);
+  const [limit, setLimit] = useState(restored.limit);
+  const [tempFilters, setTempFilters] = useState(restored.tempFilters);
+  const [filters, setFilters] = useState(restored.filters);
   const hasFilters = Object.values(filters).some(
     (value) => value !== "" && value !== null && value !== undefined,
   );
 
-  const hasCenterFilter = Boolean(
-    filters.center_ids && String(filters.center_ids).trim(),
-  );
-  const hasVisitDate = Boolean(
-    filters.startDate && String(filters.startDate).trim(),
-  );
-  const hasCallingDate = Boolean(
-    (filters.calling_from && String(filters.calling_from).trim()) ||
-      (filters.calling_to && String(filters.calling_to).trim()),
-  );
-  // Calling-date filter: center optional. Visit-date filter: center required.
-  const canFetchList = hasCallingDate || (hasCenterFilter && hasVisitDate);
+  useEffect(() => {
+    if (!hasFilters) {
+      clearFeedbackListState();
+      return;
+    }
+    saveFeedbackListState({ page, limit, filters, tempFilters });
+  }, [page, limit, filters, tempFilters, hasFilters]);
+
+  const canFetchList = canFetchFeedbackList(filters);
 
   const { data, isLoading } = useGetFeedbackListQuery(
     { page, limit, ...filters },
@@ -88,77 +108,17 @@ const FeedbackList = () => {
   };
 
   const validateFilters = () => {
-    const today = new Date().toISOString().split("T")[0];
-    const {
-      startDate,
-      endDate,
-      center_id,
-      calling_from,
-      calling_to,
-    } = tempFilters;
-    const centerId = String(center_id || "").trim();
-    const callingDateSelected = Boolean(
-      String(calling_from || "").trim() || String(calling_to || "").trim(),
-    );
-
-    // Date from required only when calling-date filter is not used
-    if (!startDate && !callingDateSelected) {
+    const result = buildFeedbackApiFilters(tempFilters);
+    if (result.error) {
       healthAlert({
         title: "Feedback",
-        text: "Please select Date from, or Feedback calling from/to.",
+        text:
+          feedbackFilterErrors[result.error] || "Invalid filter selection.",
         icon: "info",
       });
       return null;
     }
-    // Center required for visit-date filter; optional for calling-date filter
-    if (startDate && !callingDateSelected && !centerId) {
-      healthAlert({
-        title: "Feedback",
-        text: "Please select a center when filtering by visit date.",
-        icon: "info",
-      });
-      return null;
-    }
-    if (endDate && endDate > today) {
-      healthAlert({
-        title: "Feedback",
-        text: "End date cannot be greater than today.",
-        icon: "info",
-      });
-      return null;
-    }
-    if (startDate && endDate && startDate > endDate) {
-      healthAlert({
-        title: "Feedback",
-        text: "Start date cannot be after end date.",
-        icon: "info",
-      });
-      return null;
-    }
-    if (
-      calling_from &&
-      calling_to &&
-      String(calling_from) > String(calling_to)
-    ) {
-      healthAlert({
-        title: "Feedback",
-        text: "Feedback calling from cannot be after calling to.",
-        icon: "info",
-      });
-      return null;
-    }
-
-    const { center_id: _c, ...rest } = tempFilters;
-    const next = {};
-    Object.entries(rest).forEach(([key, value]) => {
-      if (value !== "" && value != null) {
-        next[key] = value;
-      }
-    });
-    if (centerId) {
-      next.center_ids = centerId;
-    }
-    return next;
+    return result.filters;
   };
 
   const handleApplyFilters = () => {
@@ -172,8 +132,9 @@ const FeedbackList = () => {
     setTempFilters(emptyFilters);
     setFilters({});
     setPage(1);
-    setLimit(50);
+    setLimit(10);
     setUhidSearch("");
+    clearFeedbackListState();
   };
 
   const handleExport = async () => {
@@ -256,6 +217,9 @@ const FeedbackList = () => {
       });
       return;
     }
+    if (hasFilters) {
+      saveFeedbackListState({ page, limit, filters, tempFilters });
+    }
     navigate(`/feedback-form/${row.visit_key}`, {
       state: {
         visitKey: row.visit_key,
@@ -291,7 +255,6 @@ const FeedbackList = () => {
       name: "feedback_status",
       type: "select",
       options: [
-        { label: "All", value: "" },
         { label: "Completed", value: "completed" },
         { label: "Pending", value: "pending" },
         { label: "Not attending call", value: "call_not_connected" },

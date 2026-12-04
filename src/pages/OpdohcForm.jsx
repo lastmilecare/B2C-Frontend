@@ -1196,13 +1196,9 @@ const OpdOhcForm = () => {
 
                   {tenantFeatures.enablePreviousVisitSummary &&
                     tenantFeatures.enableHealthFlags &&
-                    visitUhid &&
-                    (visitVitalsFetching ||
-                      visitVitalsData?.previous ||
-                      visitVitalsData?.current) && (
+                    visitUhid && (
                       <PreviousVisitHealthSummary
-                        previous={visitVitalsData?.previous ?? null}
-                        current={visitVitalsData?.current ?? null}
+                        visitHistory={visitVitalsData?.visitHistory ?? []}
                         isLoading={visitVitalsFetching && !visitVitalsSuccess}
                       />
                     )}
