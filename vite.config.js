@@ -16,8 +16,8 @@ export default defineConfig({
 
   preview: {
     host: '0.0.0.0', // required
-    port: 4002,
-    allowedHosts: ['test2.lastmilecare.in'],
+    port: 8002,
+    allowedHosts: ['portal.lastmilecare.in'],
   },
 })
 
