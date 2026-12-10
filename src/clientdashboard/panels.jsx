@@ -13,6 +13,8 @@ import {
   CHART_PALETTE,
 } from "../utils/client-dashboard";
 import { MHCU_FEEDBACK_ANSWER_COLORS } from "./mhcu-feedback-colors";
+import { cookie } from "../utils/cookie";
+const tenantId = cookie.get("tenantId") || "N/A";
 function series(names) {
   return names.map((name, index) => ({
     key: name,
@@ -546,9 +548,16 @@ function PatientsPanel({ view }) {
   );
 }
 function FootfallPanel({ view }) {
+  const kpis = Array.isArray(view?.kpis) ? view.kpis : [];
+
+  const filterKPI = kpis.filter(
+    (kpi) =>
+      kpi &&
+      !(String(tenantId) === "1" && kpi.label === "New Patient Registrations"),
+  );
   return (
     <div className="space-y-6">
-      <KpiRow items={view.kpis} />
+      <KpiRow items={filterKPI} />
       <DashboardCard title="Total Patients Footfall">
         <TrendLineChart
           data={view.totalTrend}
