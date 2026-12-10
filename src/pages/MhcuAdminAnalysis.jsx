@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { useSelector } from "react-redux";
 import CommonList from "../components/CommonList";
 import CopyFilterBar from "../components/Updates/Filter";
 import {
@@ -7,31 +8,60 @@ import {
   useGetComboQuery,
 } from "../redux/apiSlice";
 import { cookie } from "../utils/cookie";
-import { getTenantFeatures } from "../config/tenantFeatures";
+import {
+  getAdminAnalysisProfile,
+  getTenantFeatures,
+} from "../config/tenantFeatures";
+import {
+  getAdminAnalysisColumns,
+  getAdminAnalysisExportFilenamePrefix,
+  getAdminAnalysisListTitle,
+} from "../config/adminAnalysisColumns";
 import { healthAlert } from "../utils/healthSwal";
-import { formatDate, downloadBlob } from "../utils/helper";
+import { downloadBlob } from "../utils/helper";
+
+const EMPTY_M3M_FILTERS = {
+  name: "",
+  mobileno: "",
+  uhid: "",
+  date_from: "",
+  date_to: "",
+};
+
+const EMPTY_MHCU_FILTERS = {
+  name: "",
+  mobileno: "",
+  village: "",
+  date_from: "",
+  date_to: "",
+};
 
 /**
- * Configured-tenant (MHCU) admin analysis list + Excel export.
- * Other tenants should not reach this route from sidebar.
+ * Admin analysis list + Excel export; tenant from cookie + permission.
  */
 export default function MhcuAdminAnalysis() {
-  const tenantFeatures = getTenantFeatures(cookie.get("tenantId"));
+  const { permissions } = useSelector((state) => state.auth);
+  const tenantId = cookie.get("tenantId");
+  const canAccess = permissions?.includes("read:admin_analysis") ?? false;
+  const tenantFeatures = getTenantFeatures(tenantId);
+  const analysisProfile = getAdminAnalysisProfile(tenantId, tenantFeatures);
+  const isM3mOhc = analysisProfile === "ohc_m3m";
+  const listTitle = getAdminAnalysisListTitle(analysisProfile);
+  const columns = useMemo(
+    () => getAdminAnalysisColumns(analysisProfile),
+    [analysisProfile],
+  );
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
-  const [tempFilters, setTempFilters] = useState({
-    name: "",
-    mobileno: "",
-    village: "",
-    date_from: "",
-    date_to: "",
-  });
+  const [tempFilters, setTempFilters] = useState(
+    isM3mOhc ? EMPTY_M3M_FILTERS : EMPTY_MHCU_FILTERS,
+  );
   const [filters, setFilters] = useState({});
   const [exportExcel, { isFetching: exporting }] =
     useLazyExportAdminAnalysisExcelQuery();
 
   const { data: villagesRaw = [] } = useGetComboQuery("ohc-village", {
-    skip: !tenantFeatures.enableAdminAnalysis,
+    skip: !canAccess || isM3mOhc,
   });
 
   const villageOptions = useMemo(() => {
@@ -43,7 +73,6 @@ export default function MhcuAdminAnalysis() {
         const label = String(
           v?.label ?? v?.VillageName ?? v?.name ?? "",
         ).trim();
-        // Filter matches DRIVERMASTERs.localAddress (village name), not villid
         return label ? { value: label, label } : null;
       })
       .filter(Boolean);
@@ -53,29 +82,36 @@ export default function MhcuAdminAnalysis() {
     {
       page,
       limit,
+      analysis_profile: analysisProfile,
       ...filters,
     },
-    { skip: !tenantFeatures.enableAdminAnalysis },
+    { skip: !canAccess },
   );
 
   const rows = data?.data || [];
   const total = data?.total || 0;
 
-  const filtersConfig = useMemo(
-    () => [
+  const filtersConfig = useMemo(() => {
+    const base = [
       { label: "Name", name: "name", type: "text" },
       { label: "Mobile", name: "mobileno", type: "text" },
-      {
+    ];
+    if (isM3mOhc) {
+      base.push({ label: "UHID", name: "uhid", type: "text" });
+    } else {
+      base.push({
         label: "Village",
         name: "village",
         type: "select",
         options: villageOptions,
-      },
+      });
+    }
+    base.push(
       { label: "Start Date", name: "date_from", type: "date" },
       { label: "End Date", name: "date_to", type: "date" },
-    ],
-    [villageOptions],
-  );
+    );
+    return base;
+  }, [isM3mOhc, villageOptions]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -106,13 +142,7 @@ export default function MhcuAdminAnalysis() {
   };
 
   const handleReset = () => {
-    setTempFilters({
-      name: "",
-      mobileno: "",
-      village: "",
-      date_from: "",
-      date_to: "",
-    });
+    setTempFilters(isM3mOhc ? EMPTY_M3M_FILTERS : EMPTY_MHCU_FILTERS);
     setFilters({});
     setPage(1);
     refetch();
@@ -124,8 +154,10 @@ export default function MhcuAdminAnalysis() {
         ...filters,
         page: 1,
         limit: 5000,
+        analysis_profile: analysisProfile,
       }).unwrap();
-      downloadBlob(blob, `mhcu-admin-analysis-${Date.now()}.xlsx`);
+      const prefix = getAdminAnalysisExportFilenamePrefix(analysisProfile);
+      downloadBlob(blob, `${prefix}-${Date.now()}.xlsx`);
     } catch (error) {
       healthAlert({
         title: "Export Error",
@@ -135,137 +167,15 @@ export default function MhcuAdminAnalysis() {
     }
   };
 
-  if (!tenantFeatures.enableAdminAnalysis) {
+  if (!canAccess) {
     return (
       <div className="p-6">
         <p className="text-slate-600">
-          Admin Analysis is available only for the configured MHCU tenant.
+          You do not have permission to view Admin Analysis.
         </p>
       </div>
     );
   }
-
-  const columns = [
-    {
-      name: "SL.NO",
-      selector: (row) => row.sl_no,
-      width: "70px",
-    },
-    {
-      name: "Visit Date",
-      selector: (row) =>
-        row.visit_date ? formatDate(row.visit_date) : "-",
-      width: "120px",
-    },
-    {
-      name: "UHID",
-      selector: (row) => row.uhid || "-",
-      width: "150px",
-    },
-    {
-      name: "Name",
-      selector: (row) => row.patient_name || "-",
-      width: "160px",
-    },
-    {
-      name: "Village",
-      selector: (row) => row.village_name || "-",
-      width: "140px",
-    },
-    {
-      name: "ID Proof",
-      selector: (row) =>
-        [row.id_proof_name, row.id_proof_number].filter(Boolean).join(" / ") ||
-        "-",
-      width: "160px",
-    },
-    {
-      name: "Age",
-      selector: (row) => row.age || "-",
-      width: "90px",
-    },
-    {
-      name: "DOB",
-      selector: (row) =>
-        row.dob ? String(row.dob).split("T")[0] : "-",
-      width: "110px",
-    },
-    {
-      name: "Gender",
-      selector: (row) => row.gender || "-",
-      width: "90px",
-    },
-    {
-      name: "Mobile",
-      selector: (row) => row.mobile || "-",
-      width: "120px",
-    },
-    {
-      name: "BP Sys",
-      selector: (row) => row.bp_systolic ?? "-",
-      width: "80px",
-    },
-    {
-      name: "BP Dia",
-      selector: (row) => row.bp_diastolic ?? "-",
-      width: "80px",
-    },
-    {
-      name: "Pulse",
-      selector: (row) => row.pulse_rate ?? "-",
-      width: "70px",
-    },
-    {
-      name: "SpO₂",
-      selector: (row) => row.spo2 ?? "-",
-      width: "70px",
-    },
-    {
-      name: "Temp",
-      selector: (row) => row.temperature ?? "-",
-      width: "70px",
-    },
-    {
-      name: "Ht",
-      selector: (row) => row.height ?? "-",
-      width: "60px",
-    },
-    {
-      name: "Wt",
-      selector: (row) => row.weight ?? "-",
-      width: "60px",
-    },
-    {
-      name: "Glucose",
-      selector: (row) => row.glucose ?? "-",
-      width: "80px",
-    },
-    {
-      name: "Hb",
-      selector: (row) => row.haemoglobin ?? "-",
-      width: "70px",
-    },
-    {
-      name: "Chief Complaint",
-      selector: (row) => row.chief_complaints || "-",
-      width: "180px",
-    },
-    {
-      name: "Disease",
-      selector: (row) => row.disease_name || "-",
-      width: "140px",
-    },
-    {
-      name: "Fitness",
-      selector: (row) => row.fitness_status || "-",
-      width: "150px",
-    },
-    {
-      name: "Refer Details",
-      selector: (row) => row.refer_details || "-",
-      width: "200px",
-    },
-  ];
 
   return (
     <div className="p-0">
@@ -284,7 +194,7 @@ export default function MhcuAdminAnalysis() {
         <p className="mb-2 text-sm text-slate-500">Preparing Excel export…</p>
       )}
       <CommonList
-        title="MHCU Admin Analysis"
+        title={listTitle}
         columns={columns}
         data={rows}
         totalRows={total}

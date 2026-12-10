@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useCallback } from "react";
 
 import CommonList from "../components/CommonList";
 import CopyFilterBar from "../components/Updates/Filter";
@@ -111,17 +111,9 @@ const SpectacleRevenueList = ({ onEdit }) => {
 
   // ─── Totals ────────────────────────────────────────────────────────────────
 
-  const totalRevenue = useMemo(
-    () => revenues.reduce((sum, row) => sum + Number(row.RevenueAmount || 0), 0),
-    [revenues]
-  );
-
-  const totalDue = useMemo(
-    () => revenues.reduce((sum, row) => sum + Number(row.DueAmount || 0), 0),
-    [revenues]
-  );
-
-  const grandTotal = totalRevenue + totalDue;
+  const totalRevenue = Number(data?.totalRevenue ?? 0);
+  const totalDue = Number(data?.totalDue ?? 0);
+  const grandTotal = Number(data?.grandTotal ?? 0);
 
   // ─── Columns ───────────────────────────────────────────────────────────────
 

@@ -740,9 +740,9 @@ const AppSidebar = ({ isOpen, setIsOpen, width = 260, transition }) => {
             >
               OPD Prescription
             </NavLink>
-            {isMhcuTenant && can("read:ohc_dashboard") && (
+            {can("read:admin_analysis") && (
               <NavLink
-                to="/mhcu-admin-analysis"
+                to="/admin-analysis"
                 className={subNavItem}
                 onClick={() => setIsOpen(false)}
               >

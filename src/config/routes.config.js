@@ -848,9 +848,9 @@ export const ROUTES = [
     showInSidebar: false,
   },
   {
-    path: "/mhcu-admin-analysis",
+    path: "/admin-analysis",
     component: MhcuAdminAnalysis,
-    permission: "read:ohc_dashboard",
+    permission: "read:admin_analysis",
     showInSidebar: false,
   },
   {

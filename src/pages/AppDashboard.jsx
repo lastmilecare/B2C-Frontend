@@ -218,7 +218,16 @@ export const Dashboard = () => {
   const username = cookie.get("name") || "User";
   const role = cookie.get("role") || "N/A";
 
-  const tenantName = tenantId == 1 ? "Honda" : "M3M";
+  const tenantName =
+    tenantId == 1
+      ? "Honda"
+      : tenantId == 2
+        ? "AMP"
+        : tenantId == 3
+          ? "M3M"
+          : tenantId == 4
+            ? "MHCU"
+            : "";
   const opdChart = {
     labels: careFlow.labels,
     datasets: [
