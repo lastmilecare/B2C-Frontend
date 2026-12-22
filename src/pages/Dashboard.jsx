@@ -21,6 +21,7 @@ import {
 } from "../redux/apiSlice";
 import { Tabs, TabsList, TabsTrigger } from "../components/ui-chart/tabs";
 import { cookie } from "../utils/cookie";
+import { resolveTenantName } from "../utils/feedbackPortalUser";
 import { useSelector } from "react-redux";
 import { getDashboardData } from "../lib/ohc-data";
 import { ChartLegend, ChartCard } from "../components/chart-ui";
@@ -124,14 +125,7 @@ const AppDashboard = () => {
 
   const tenantId = cookie.get("tenantId") || "N/A";
 
-  const tenantName =
-    tenantId == 1
-      ? "Honda"
-      : tenantId == 2
-        ? "AMP"
-        : tenantId == 3
-          ? "M3M"
-          : "";
+  const tenantName = resolveTenantName(tenantId);
 
   /* =========================================================
      LOW STOCK PAGINATION
