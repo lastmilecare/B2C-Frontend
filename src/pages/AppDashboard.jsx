@@ -47,6 +47,7 @@ import { getOpdDashboardData } from "../utils/dashboard/opdTransformer";
 import { getPatientDashboardData } from "../utils/dashboard/patientTransformer";
 import { getFitnessCertificateDashboardData } from "../utils/dashboard/fitnessCertificateTransformer";
 import { cookie } from "../utils/cookie";
+import { resolveTenantName } from "../utils/feedbackPortalUser";
 const KPI_ICONS = {
   users: Users,
   clipboard: ClipboardList,
@@ -218,16 +219,7 @@ export const Dashboard = () => {
   const username = cookie.get("name") || "User";
   const role = cookie.get("role") || "N/A";
 
-  const tenantName =
-    tenantId == 1
-      ? "Honda"
-      : tenantId == 2
-        ? "AMP"
-        : tenantId == 3
-          ? "M3M"
-          : tenantId == 4
-            ? "MHCU"
-            : "";
+  const tenantName = resolveTenantName(tenantId);
   const opdChart = {
     labels: careFlow.labels,
     datasets: [

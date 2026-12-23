@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { logout } from "../../redux/authSlice";
 import { cookie } from "../../utils/cookie";
+import { resolveHeaderCenterName } from "../../utils/feedbackPortalUser";
 import {
   Bars3Icon,
   ArrowLeftStartOnRectangleIcon,
@@ -22,16 +23,7 @@ const AppHeader = ({ toggleSidebar }) => {
     navigate("/login");
   };
   const tenantId = cookie.get("tenantId") || "N/A";
-  const tenantName =
-    tenantId == 1
-      ? "Honda"
-      : tenantId == 2
-        ? "AMP"
-        : tenantId == 3
-          ? "M3M"
-          : tenantId == 4
-            ? "MHCU"
-            : "";
+  const headerCenterName = resolveHeaderCenterName(tenantId);
   const letterAnimation = {
     animate: {
       y: [0, -2, 0],
@@ -107,7 +99,9 @@ const AppHeader = ({ toggleSidebar }) => {
       </div>
 
       <div className="flex items-center gap-5">
-        <div className="text-sm font-bold text-neutral-700">{tenantName} Center</div>
+        <div className="text-sm font-bold text-neutral-700">
+          {headerCenterName ? `${headerCenterName} Center` : "Center"}
+        </div>
         <button
           onClick={() => window.open(HelpPdf, "_blank")}
           title="Help"

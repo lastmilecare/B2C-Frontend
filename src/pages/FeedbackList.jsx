@@ -14,7 +14,7 @@ import {
   FEEDBACK_CENTERS,
   getFeedbackCenterName,
 } from "../constants/universalFeedbackCenters";
-import { generateFileName, downloadBlob } from "../utils/helper";
+import { generateFileName, downloadBlob, formatDate } from "../utils/helper";
 import {
   clearFeedbackListState,
   loadFeedbackListState,
@@ -276,6 +276,11 @@ const FeedbackList = () => {
       selector: (row) =>
         row.center_name || getFeedbackCenterName(row.center_id) || "-",
       wrap: true,
+    },
+    {
+      name: "Visit Date",
+      minWidth: "110px",
+      selector: (row) => formatDate(row.visit_date || row.AddedDate || ""),
     },
     {
       name: "Patient details",

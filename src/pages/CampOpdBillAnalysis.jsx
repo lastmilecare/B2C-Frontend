@@ -887,6 +887,7 @@ const CampOpdBillAnalysis = () => {
       "S.No",
       "T.No",
       "Bill No",
+      "Camp Date",
       "Bill Date",
       "Center",
       "UHID",
@@ -924,6 +925,9 @@ const CampOpdBillAnalysis = () => {
 
       // Bill No
       safeString(row?.bill_no, "-"),
+
+      // Camp Date
+      safeString(row?.CampDate, "-"),
 
       // Bill Date
       row?.AddedDate ? formatDate(row.AddedDate) : "-",
@@ -1099,6 +1103,10 @@ const CampOpdBillAnalysis = () => {
 
         case "Bill No":
           width = 14;
+          break;
+
+        case "Camp Date":
+          width = 13;
           break;
 
         case "Bill Date":
